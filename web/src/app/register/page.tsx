@@ -1,8 +1,8 @@
 import Link from "next/link";
-import Image from "next/image";
 import { UserRoundPlus } from "lucide-react";
 import { redirect } from "next/navigation";
 import { RegisterForm } from "@/components/register-form";
+import { SiteLogo } from "@/components/site-logo";
 import { getCurrentUser } from "@/lib/auth";
 import { getDepartmentOptions } from "@/lib/admin-users-data";
 import { getSiteContent } from "@/lib/content";
@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 const contentKeys = [
   "app.name",
   "app.org",
+  "app.logo.alt",
   "register.title",
   "register.description",
   "register.full_name",
@@ -45,19 +46,19 @@ export default async function RegisterPage() {
     getSiteContent(contentKeys),
     getDepartmentOptions(),
   ]);
+  const backText = content["register.back"];
+  const backTextSeparator = backText.indexOf("?");
+  const backQuestion = backTextSeparator >= 0 ? backText.slice(0, backTextSeparator + 1) : "";
+  const backLink = backTextSeparator >= 0
+    ? backText.slice(backTextSeparator + 1).trim()
+    : backText;
 
   return (
-    <main className="login-page">
+    <main className="flex min-h-screen flex-col items-center justify-center px-5 py-10">
       <div className="login-wrap">
         <div className="login-heading">
           <div className="login-mark">
-            <Image
-              alt="RSP South"
-              className="login-logo"
-              height={235}
-              src="/rsp-south-logo.png"
-              width={600}
-            />
+            <SiteLogo className="login-logo" fallbackAlt={content["app.logo.alt"]} />
           </div>
           <h1>{content["register.title"]}</h1>
           <p>{content["app.name"]} · {content["app.org"]}</p>
@@ -67,10 +68,15 @@ export default async function RegisterPage() {
             <UserRoundPlus aria-hidden="true" size={19} />
             <span>{content["register.description"]}</span>
           </div>
-          <RegisterForm content={content} departments={departments} />
-          <Link className="mx-auto mt-6 block w-fit text-base font-medium text-blue-600 hover:underline" href="/login">
-            {content["register.back"]}
-          </Link>
+          <div className="login-card-content">
+            <RegisterForm content={content} departments={departments} />
+            <p className="login-register">
+              {backQuestion}{" "}
+              <Link className="login-register-link" href="/login">
+                {backLink}
+              </Link>
+            </p>
+          </div>
         </section>
       </div>
     </main>

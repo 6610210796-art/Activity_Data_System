@@ -72,9 +72,9 @@ export function RegisterForm({ content, departments }: Props) {
   }
 
   return (
-    <form className="space-y-5" onSubmit={submit}>
+    <form className="login-form" onSubmit={submit}>
       <label className="block">
-        <span className="mb-2 block text-base font-semibold text-slate-700">{content["register.full_name"]}</span>
+        <span className="mb-2 block text-sm font-semibold text-slate-700">{content["register.full_name"]}</span>
         <span className="input-wrap">
           <UserRound aria-hidden="true" size={18} />
           <input autoComplete="name" className="login-input" maxLength={150} minLength={2} name="fullName" placeholder={content["register.full_name.placeholder"]} required />
@@ -82,7 +82,7 @@ export function RegisterForm({ content, departments }: Props) {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-base font-semibold text-slate-700">{content["register.email"]}</span>
+        <span className="mb-2 block text-sm font-semibold text-slate-700">{content["register.email"]}</span>
         <span className="input-wrap">
           <AtSign aria-hidden="true" size={18} />
           <input autoComplete="email" className="login-input" maxLength={190} name="email" placeholder={content["register.email.placeholder"]} required type="email" />
@@ -90,7 +90,7 @@ export function RegisterForm({ content, departments }: Props) {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-base font-semibold text-slate-700">{content["register.department"]}</span>
+        <span className="mb-2 block text-sm font-semibold text-slate-700">{content["register.department"]}</span>
         <span className="input-wrap">
           <Building2 aria-hidden="true" size={18} />
           <select className="login-input" defaultValue="" name="departmentCode" required>
@@ -105,7 +105,7 @@ export function RegisterForm({ content, departments }: Props) {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-base font-semibold text-slate-700">{content["register.password"]}</span>
+        <span className="mb-2 block text-sm font-semibold text-slate-700">{content["register.password"]}</span>
         <span className="input-wrap">
           <LockKeyhole aria-hidden="true" size={18} />
           <input autoComplete="new-password" className="login-input" minLength={10} name="password" placeholder={content["register.password.placeholder"]} required type={visible.password ? "text" : "password"} />
@@ -116,7 +116,7 @@ export function RegisterForm({ content, departments }: Props) {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-base font-semibold text-slate-700">{content["register.confirm_password"]}</span>
+        <span className="mb-2 block text-sm font-semibold text-slate-700">{content["register.confirm_password"]}</span>
         <span className="input-wrap">
           <LockKeyhole aria-hidden="true" size={18} />
           <input autoComplete="new-password" className="login-input" minLength={10} name="confirmPassword" placeholder={content["register.confirm_password.placeholder"]} required type={visible.confirmation ? "text" : "password"} />
@@ -126,9 +126,9 @@ export function RegisterForm({ content, departments }: Props) {
         </span>
       </label>
 
-      {error ? <p aria-live="polite" className="rounded-xl bg-red-50 px-4 py-3 text-base text-red-700" role="alert">{error}</p> : null}
+      {error ? <p aria-live="polite" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</p> : null}
 
-      <button className="primary-button flex w-full items-center justify-center gap-2" disabled={submitting} type="submit">
+      <button className="primary-button login-submit-button" disabled={submitting} type="submit">
         <UserRound aria-hidden="true" size={18} />
         {submitting ? content["register.submitting"] : content["register.submit"]}
       </button>
