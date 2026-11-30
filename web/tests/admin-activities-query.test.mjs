@@ -28,6 +28,28 @@ test("combines past and planned tables and counts before pagination", () => {
   assert.equal(ADMIN_ACTIVITIES_PAGE_SIZE, 20);
 });
 
+test("UNION status and result text use the schema collation", () => {
+  const filters = parseAdminActivitiesFilters({}, options);
+  const { unionSql } = buildAdminActivitiesQueries(filters);
+
+  assert.match(
+    unionSql,
+    /CAST\('past' AS CHAR CHARACTER SET utf8mb4\) COLLATE utf8mb4_unicode_ci AS status/,
+  );
+  assert.match(
+    unionSql,
+    /CONVERT\(a\.date_status USING utf8mb4\) COLLATE utf8mb4_unicode_ci AS status/,
+  );
+  assert.match(
+    unionSql,
+    /CONVERT\(a\.result_summary USING utf8mb4\) COLLATE utf8mb4_unicode_ci AS result_summary/,
+  );
+  assert.match(
+    unionSql,
+    /CAST\(NULL AS CHAR\(500\) CHARACTER SET utf8mb4\) COLLATE utf8mb4_unicode_ci AS result_summary/,
+  );
+});
+
 test("combined filters use parameters for year, quarter, department, type and status", () => {
   const filters = parseAdminActivitiesFilters(
     new URLSearchParams({

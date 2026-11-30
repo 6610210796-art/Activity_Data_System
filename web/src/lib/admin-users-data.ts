@@ -74,6 +74,9 @@ export async function getAdminUsers(params: {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(params.page, totalPages);
   const offset = (page - 1) * pageSize;
+  // Keep computed pagination values as literals for database LIMIT compatibility.
+  const safeLimit = Math.max(1, Math.trunc(pageSize));
+  const safeOffset = Math.max(0, Math.trunc(offset));
 
   const [rows] = await db.execute<AdminUserRow[]>(
     `SELECT p.id, p.full_name, p.email, p.role, p.department_code,
@@ -83,8 +86,8 @@ export async function getAdminUsers(params: {
      LEFT JOIN departments d ON d.code = p.department_code
      WHERE ${conditions.join(" AND ")}
      ORDER BY p.full_name ASC, p.id ASC
-     LIMIT ? OFFSET ?`,
-    [...values, pageSize, offset],
+     LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+    values,
   );
 
   return {
