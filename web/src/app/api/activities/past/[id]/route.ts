@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import { NextResponse } from "next/server";
 import type {
@@ -12,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
 import { changeActivityArchiveState } from "@/lib/activity-archive";
 import { isOptionSelectable } from "@/lib/option-queries";
+import { deleteUpload, writeUpload } from "@/lib/upload-storage";
 
 export const runtime = "nodejs";
 
@@ -202,9 +201,8 @@ async function validateNewImages(formData: FormData) {
 async function cleanupUploaded(filePaths: readonly string[]) {
   await Promise.all(filePaths.map(async (filePath) => {
     try {
-      await unlink(path.join(process.cwd(), "storage", "uploads", path.basename(filePath)));
+      await deleteUpload(filePath);
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return;
       console.error("Could not remove a newly uploaded past activity image", error);
     }
   }));
@@ -213,9 +211,8 @@ async function cleanupUploaded(filePaths: readonly string[]) {
 async function removeReplacedFiles(filePaths: readonly string[]) {
   await Promise.all(filePaths.map(async (filePath) => {
     try {
-      await unlink(path.join(process.cwd(), "storage", "uploads", path.basename(filePath)));
+      await deleteUpload(filePath);
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return;
       console.error("Could not remove a replaced past activity image", error);
     }
   }));
@@ -406,11 +403,9 @@ export async function PATCH(
       }
     }
 
-    const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
-    await mkdir(uploadDirectory, { recursive: true });
     for (const image of imageResult.images) {
       writtenFiles.push(image.filePath);
-      await writeFile(path.join(uploadDirectory, path.basename(image.filePath)), image.buffer, { flag: "wx" });
+      await writeUpload(image.filePath, image.buffer);
     }
 
     await connection.execute(

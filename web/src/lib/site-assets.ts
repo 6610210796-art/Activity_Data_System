@@ -1,12 +1,18 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { access, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import { CONTENT_FALLBACKS } from "@/lib/content";
 import { getDb } from "@/lib/db";
+import {
+  deleteUpload,
+  hasUpload,
+  readUpload,
+  writeUpload,
+} from "@/lib/upload-storage";
 import {
   SITE_ASSET_REGISTRY,
   mimeTypeForExtension,
@@ -65,13 +71,7 @@ function fallbackAltText(key: SiteAssetKey): string {
     : "";
 }
 
-function absoluteStoredPath(stored: string): string | null {
-  const parsed = parseStoredAssetPath(stored);
-  if (parsed) {
-    const directory = path.join(process.cwd(), parsed.directory);
-    const filePath = path.join(directory, parsed.fileName);
-    return path.dirname(filePath) === directory ? filePath : null;
-  }
+function absolutePublicPath(stored: string): string | null {
   if (/^\/[A-Za-z0-9._-]+$/.test(stored)) {
     const publicDirectory = path.join(process.cwd(), "public");
     const filePath = path.join(publicDirectory, stored.slice(1));
@@ -89,11 +89,17 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function removeFile(filePath: string): Promise<boolean> {
+async function assetFileExists(stored: string): Promise<boolean> {
+  if (parseStoredAssetPath(stored)) return hasUpload(stored);
+  const filePath = absolutePublicPath(stored);
+  return filePath ? fileExists(filePath) : false;
+}
+
+async function removeStoredUpload(storedPath: string): Promise<boolean> {
   try {
-    await unlink(filePath);
-    return true;
-  } catch {
+    return await deleteUpload(storedPath);
+  } catch (error) {
+    console.error("Could not remove a stored site asset", error);
     return false;
   }
 }
@@ -124,8 +130,9 @@ export async function getSiteAssetView(
   );
   const row = rows[0] ?? null;
   const safeRow = row && parseStoredAssetPath(row.file_path) ? row : null;
-  const absolute = absoluteStoredPath(safeRow?.file_path ?? definition.fallbackSrc);
-  const exists = absolute ? await fileExists(absolute) : false;
+  const exists = await assetFileExists(
+    safeRow?.file_path ?? definition.fallbackSrc,
+  );
   const resolved = resolveAssetSource(
     safeRow
       ? {
@@ -170,8 +177,9 @@ export async function getSiteAssetFile(
   );
   const row = rows[0] ?? null;
   const safeRow = row && parseStoredAssetPath(row.file_path) ? row : null;
-  const absolute = absoluteStoredPath(safeRow?.file_path ?? definition.fallbackSrc);
-  const exists = absolute ? await fileExists(absolute) : false;
+  const exists = await assetFileExists(
+    safeRow?.file_path ?? definition.fallbackSrc,
+  );
   const resolved = resolveAssetSource(
     safeRow
       ? {
@@ -183,14 +191,22 @@ export async function getSiteAssetFile(
     exists,
     { src: definition.fallbackSrc, alt: fallbackAltText(key) },
   );
-  const resolvedAbsolute = absoluteStoredPath(resolved.path);
-  if (!resolvedAbsolute || !(await fileExists(resolvedAbsolute))) return null;
-  const bytes = await readFile(resolvedAbsolute);
-  const extension = resolved.isFallback ? "png" : parseStoredAssetPath(resolved.path)?.extension;
+  const storedPath = parseStoredAssetPath(resolved.path);
+  let bytes: Uint8Array;
+  if (storedPath) {
+    const storedBytes = await readUpload(resolved.path);
+    if (!storedBytes) return null;
+    bytes = storedBytes;
+  } else {
+    const publicPath = absolutePublicPath(resolved.path);
+    if (!publicPath || !(await fileExists(publicPath))) return null;
+    bytes = new Uint8Array(await readFile(publicPath));
+  }
+  const extension = resolved.isFallback ? "png" : storedPath?.extension;
   if (!extension) return null;
 
   return {
-    bytes: new Uint8Array(bytes),
+    bytes,
     mimeType: mimeTypeForExtension(extension),
     version: resolved.version,
     cacheControl: resolved.isFallback
@@ -213,15 +229,12 @@ export async function saveSiteLogo(
   const definition = SITE_ASSET_REGISTRY.logo;
   const fileName = `${randomUUID()}.${validation.extension}`;
   const newStoredPath = storedAssetPath(definition.storageDirectory, fileName);
-  const newAbsolutePath = absoluteStoredPath(newStoredPath);
-  if (!newAbsolutePath) return { ok: false, error: "server" };
-
-  await mkdir(path.dirname(newAbsolutePath), { recursive: true });
-  await writeFile(newAbsolutePath, input.bytes, { flag: "wx" });
+  await writeUpload(newStoredPath, input.bytes);
 
   let previousPath: string | null = null;
-  const connection = await getDb().getConnection();
+  let connection: PoolConnection | undefined;
   try {
+    connection = await getDb().getConnection();
     await connection.beginTransaction();
     const [previousRows] = await connection.execute<AssetRow[]>(
       "SELECT file_path FROM site_assets WHERE asset_key = ? LIMIT 1 FOR UPDATE",
@@ -247,19 +260,20 @@ export async function saveSiteLogo(
     await writeAssetAudit(connection, input.actorId, "content.logo_update", input.ipAddress);
     await connection.commit();
   } catch (error) {
-    await connection.rollback();
-    await removeFile(newAbsolutePath);
+    if (connection) await connection.rollback();
+    await removeStoredUpload(newStoredPath);
     throw error;
   } finally {
-    connection.release();
+    connection?.release();
   }
 
   let warning = false;
-  if (previousPath && previousPath !== newStoredPath) {
-    const previousAbsolute = absoluteStoredPath(previousPath);
-    if (previousAbsolute && previousAbsolute !== newAbsolutePath) {
-      warning = !(await removeFile(previousAbsolute));
-    }
+  if (
+    previousPath &&
+    previousPath !== newStoredPath &&
+    parseStoredAssetPath(previousPath)
+  ) {
+    warning = !(await removeStoredUpload(previousPath));
   }
 
   return {
@@ -293,9 +307,8 @@ export async function resetSiteLogo(
   }
 
   let warning = false;
-  if (previousPath) {
-    const previousAbsolute = absoluteStoredPath(previousPath);
-    if (previousAbsolute) warning = !(await removeFile(previousAbsolute));
+  if (previousPath && parseStoredAssetPath(previousPath)) {
+    warning = !(await removeStoredUpload(previousPath));
   }
 
   return {

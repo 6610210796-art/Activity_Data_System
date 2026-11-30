@@ -1,9 +1,8 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { readUpload } from "@/lib/upload-storage";
 
 export const runtime = "nodejs";
 
@@ -52,20 +51,18 @@ export async function GET(
     return new NextResponse(null, { status: 404 });
   }
 
-  const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
-  const filePath = path.join(uploadDirectory, path.basename(image.file_path));
-  if (path.dirname(filePath) !== uploadDirectory) {
-    console.error("Past activity image path escaped upload directory");
-    return new NextResponse(null, { status: 404 });
-  }
-
   try {
-    const bytes = await readFile(filePath);
+    const bytes = await readUpload(image.file_path);
+    if (!bytes) {
+      console.error("Could not find past activity image", image.file_path);
+      return new NextResponse(null, { status: 404 });
+    }
     const mimeType = pathMatch[1] === "jpg" ? "image/jpeg" : "image/png";
+    const fileName = image.file_path.slice(image.file_path.lastIndexOf("/") + 1);
     return new NextResponse(new Uint8Array(bytes), {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": `inline; filename="${path.basename(filePath)}"`,
+        "Content-Disposition": `inline; filename="${fileName}"`,
         "Content-Type": mimeType,
         "X-Content-Type-Options": "nosniff",
       },

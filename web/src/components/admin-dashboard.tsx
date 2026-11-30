@@ -247,7 +247,7 @@ const STAT_CARD_PRESENTATION: Record<
     shadowClassName: "shadow-md",
     iconClassName: "text-white/25",
     iconPositionClassName: "right-4 bottom-3",
-    iconSizeClassName: "h-24 w-24 sm:h-28 sm:w-28",
+    iconSizeClassName: "h-20 w-20 sm:h-24 sm:w-24",
     titleClassName: "text-white/95",
     valueClassName: "text-white",
     numberShadowClassName: "drop-shadow-sm",
@@ -578,7 +578,6 @@ function ActivityTypeChart({
                 className="dashboard-donut-total font-dashboard-number"
                 dominantBaseline="middle"
                 fill="#263d57"
-                fontSize={19}
                 fontWeight={700}
                 textAnchor="middle"
                 x="70"
@@ -590,7 +589,6 @@ function ActivityTypeChart({
                 className="dashboard-donut-label"
                 dominantBaseline="middle"
                 fill="#7c8998"
-                fontSize={9}
                 textAnchor="middle"
                 x="70"
                 y="86"
@@ -830,7 +828,6 @@ function TrendChart({
                   />
                   <text
                     className="dashboard-chart-value"
-                    fontSize={10}
                     textAnchor="middle"
                     x={point.x}
                     y={point.activityLabelY}
@@ -839,7 +836,6 @@ function TrendChart({
                   </text>
                   <text
                     className="dashboard-chart-axis-label"
-                    fontSize={10}
                     textAnchor="middle"
                     x={point.x}
                     y="202"
@@ -862,7 +858,6 @@ function TrendChart({
                 <circle cx={point.x} cy={point.y} fill="#17957F" r="4.5" />
                 <text
                   className="dashboard-chart-value dashboard-chart-value-teal"
-                  fontSize={10}
                   textAnchor="middle"
                   x={point.x}
                   y={

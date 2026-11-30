@@ -2732,7 +2732,7 @@ label {
 
 .dashboard-donut-label {
   fill: #7c8998;
-  font-size: 14px;
+  font-size: 9px;
 }
 
 .dashboard-donut-legend {
@@ -2779,7 +2779,7 @@ label {
 
 .dashboard-chart-value {
   fill: #53667c;
-  font-size: 14px;
+  font-size: 10px;
   font-weight: 400;
   font-family: var(--font-bebas), "Bebas Neue", sans-serif;
   font-variant-numeric: tabular-nums;
@@ -2792,7 +2792,7 @@ label {
 
 .dashboard-chart-axis-label {
   fill: #748398;
-  font-size: 14px;
+  font-size: 10px;
 }
 
 .dashboard-trend-legend {

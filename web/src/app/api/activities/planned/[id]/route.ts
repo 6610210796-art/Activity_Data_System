@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import { NextResponse } from "next/server";
 import type {
@@ -12,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
 import { changeActivityArchiveState } from "@/lib/activity-archive";
 import { isOptionSelectable } from "@/lib/option-queries";
+import { deleteUpload, writeUpload } from "@/lib/upload-storage";
 
 export const runtime = "nodejs";
 
@@ -168,9 +167,8 @@ async function validateBanner(formData: FormData) {
 async function cleanupBanner(filePath: string | null) {
   if (!filePath) return;
   try {
-    await unlink(path.join(process.cwd(), "storage", "uploads", path.basename(filePath)));
+    await deleteUpload(filePath);
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return;
     console.error("Could not remove a newly uploaded planned activity banner", error);
   }
 }
@@ -178,9 +176,8 @@ async function cleanupBanner(filePath: string | null) {
 async function removeBannerFile(filePath: string | null) {
   if (!filePath) return;
   try {
-    await unlink(path.join(process.cwd(), "storage", "uploads", path.basename(filePath)));
+    await deleteUpload(filePath);
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return;
     console.error("Could not remove a replaced planned activity banner", error);
   }
 }
@@ -324,10 +321,8 @@ export async function PATCH(
     const oldBannerPath = existingRows[0].banner_path;
     const bannerPath = bannerResult.filePath ?? (removeBanner ? null : oldBannerPath);
     if (bannerResult.filePath && bannerResult.buffer) {
-      const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
-      await mkdir(uploadDirectory, { recursive: true });
       uploadedPath = bannerResult.filePath;
-      await writeFile(path.join(uploadDirectory, path.basename(bannerResult.filePath)), bannerResult.buffer, { flag: "wx" });
+      await writeUpload(bannerResult.filePath, bannerResult.buffer);
     }
 
     await connection.execute(

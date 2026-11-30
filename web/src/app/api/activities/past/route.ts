@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { fileTypeFromBuffer } from "file-type";
 import type {
@@ -11,6 +9,7 @@ import type {
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
+import { deleteUpload, writeUpload } from "@/lib/upload-storage";
 
 export const runtime = "nodejs";
 
@@ -284,20 +283,11 @@ async function validateImages(formData: FormData) {
 }
 
 async function cleanupFiles(filePaths: readonly string[]) {
-  const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
   await Promise.all(
     filePaths.map(async (filePath) => {
       try {
-        await unlink(path.join(uploadDirectory, path.basename(filePath)));
+        await deleteUpload(filePath);
       } catch (error) {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "ENOENT"
-        ) {
-          return;
-        }
         console.error("Could not remove an uploaded activity image", error);
       }
     }),
@@ -429,15 +419,9 @@ export async function POST(request: NextRequest) {
       return errorResponse(imageResult.errorKey, "images");
     }
 
-    const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
-    await mkdir(uploadDirectory, { recursive: true });
     for (const image of imageResult.images) {
-      const absolutePath = path.join(
-        uploadDirectory,
-        path.basename(image.filePath),
-      );
       writtenFiles.push(image.filePath);
-      await writeFile(absolutePath, image.buffer, { flag: "wx" });
+      await writeUpload(image.filePath, image.buffer);
     }
 
     connection = await db.getConnection();

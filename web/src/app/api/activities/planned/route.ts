@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { fileTypeFromBuffer } from "file-type";
 import type {
@@ -11,6 +9,7 @@ import type {
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
+import { deleteUpload, writeUpload } from "@/lib/upload-storage";
 
 export const runtime = "nodejs";
 
@@ -175,11 +174,8 @@ async function validateBanner(formData: FormData) {
 async function cleanupFile(filePath: string | null) {
   if (!filePath) return;
   try {
-    await unlink(path.join(process.cwd(), "storage", "uploads", path.basename(filePath)));
+    await deleteUpload(filePath);
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") {
-      return;
-    }
     console.error("Could not remove planned activity banner", error);
   }
 }
@@ -249,11 +245,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (bannerResult.filePath && bannerResult.buffer) {
-      const uploadDirectory = path.join(process.cwd(), "storage", "uploads");
-      await mkdir(uploadDirectory, { recursive: true });
-      const absolutePath = path.join(uploadDirectory, path.basename(bannerResult.filePath));
-      await writeFile(absolutePath, bannerResult.buffer, { flag: "wx" });
       writtenFilePath = bannerResult.filePath;
+      await writeUpload(bannerResult.filePath, bannerResult.buffer);
     }
 
     connection = await db.getConnection();
