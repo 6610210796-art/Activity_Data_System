@@ -97,41 +97,42 @@ export default async function LoginPage({
                 hidePassword: content["login.password.hide"],
               }}
             />
-          ) : <LoginForm
-            labels={{
-              email: content["login.email"],
-              emailPlaceholder: content["login.email.placeholder"],
-              password: content["login.password"],
-              passwordPlaceholder: content["login.password.placeholder"],
-              submit: content["login.submit"],
-              genericError: content["login.error.generic"],
-              serverError: content["login.error.server"],
-              forgot: content["login.forgot"],
-              forgotTitle: content["login.forgot.title"],
-              forgotSubmit: content["login.forgot.submit"],
-              forgotBack: content["login.forgot.back"],
-              forgotSuccess: content["login.forgot.success"],
-              forgotUnavailable: content["login.forgot.unavailable"],
-              submitting: content["login.submitting"],
-              showPassword: content["login.password.show"],
-              hidePassword: content["login.password.hide"],
-            }}
-          />}
-
-          {!resetToken ? <p className="login-notice">{content["login.notice"]}</p> : null}
-          {!resetToken && registered ? (
-            <p className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-base text-green-800" role="status">
-              {content["login.register.success"]}
-            </p>
-          ) : null}
-          {!resetToken ? (
-            <p className="mt-5 text-center text-base text-slate-600">
-              {content["login.register.question"]} {" "}
-              <Link className="font-medium text-blue-600 hover:underline" href="/register">
-                {content["login.register.link"]}
-              </Link>
-            </p>
-          ) : null}
+          ) : (
+            <div className="login-card-content">
+              <LoginForm
+                labels={{
+                  email: content["login.email"],
+                  emailPlaceholder: content["login.email.placeholder"],
+                  password: content["login.password"],
+                  passwordPlaceholder: content["login.password.placeholder"],
+                  submit: content["login.submit"],
+                  genericError: content["login.error.generic"],
+                  serverError: content["login.error.server"],
+                  forgot: content["login.forgot"],
+                  forgotTitle: content["login.forgot.title"],
+                  forgotSubmit: content["login.forgot.submit"],
+                  forgotBack: content["login.forgot.back"],
+                  forgotSuccess: content["login.forgot.success"],
+                  forgotUnavailable: content["login.forgot.unavailable"],
+                  submitting: content["login.submitting"],
+                  showPassword: content["login.password.show"],
+                  hidePassword: content["login.password.hide"],
+                }}
+              />
+              <p className="login-notice">{content["login.notice"]}</p>
+              {registered ? (
+                <p className="login-register-success rounded-xl bg-green-50 px-4 py-3 text-base text-green-800" role="status">
+                  {content["login.register.success"]}
+                </p>
+              ) : null}
+              <p className="login-register">
+                {content["login.register.question"]}{" "}
+                <Link className="login-register-link" href="/register">
+                  {content["login.register.link"]}
+                </Link>
+              </p>
+            </div>
+          )}
         </section>
       </div>
     </main>

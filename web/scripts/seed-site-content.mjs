@@ -647,6 +647,7 @@ function required(name) {
 }
 
 const pool = mysql.createPool({
+  ssl: process.env.DB_SSL === "true" ? { minVersion: "TLSv1.2", rejectUnauthorized: true } : undefined,
   host: required("DB_HOST"),
   port: Number(required("DB_PORT")),
   user: required("DB_USER"),

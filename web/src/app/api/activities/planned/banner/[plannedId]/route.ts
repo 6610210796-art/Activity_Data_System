@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 
 interface BannerRow extends RowDataPacket {
   banner_path: string;
-  main_department: string;
+  created_by: string;
 }
 
 export async function GET(
@@ -26,7 +26,7 @@ export async function GET(
 
   const archiveScope = new URL(request.url).searchParams.get("scope") === "archive";
   const [rows] = await getDb().execute<BannerRow[]>(
-    `SELECT banner_path, main_department
+    `SELECT banner_path, created_by
      FROM planned_activities
      WHERE id = ? AND ((? = 1 AND deleted_at IS NOT NULL AND purged_at IS NULL)
        OR (? = 0 AND deleted_at IS NULL AND purged_at IS NULL))
@@ -36,8 +36,7 @@ export async function GET(
   const banner = rows[0];
   if (
     !banner ||
-    (user.role === "unit_user" &&
-      (!user.department_code || banner.main_department !== user.department_code))
+    (user.role === "unit_user" && String(banner.created_by) !== user.id)
   ) {
     return new NextResponse(null, { status: 404 });
   }

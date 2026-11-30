@@ -13,6 +13,9 @@ const archiveListSource = await readFile(new URL("../src/app/api/activities/arch
 const mineApiSource = await readFile(new URL("../src/app/api/activities/mine/route.ts", import.meta.url), "utf8");
 const archiveActionSource = await readFile(new URL("../src/app/api/activities/archive/[kind]/[id]/route.ts", import.meta.url), "utf8");
 const imageSource = await readFile(new URL("../src/app/api/activities/past/images/[imageId]/route.ts", import.meta.url), "utf8");
+const bannerSource = await readFile(new URL("../src/app/api/activities/planned/banner/[plannedId]/route.ts", import.meta.url), "utf8");
+const pastItemSource = await readFile(new URL("../src/app/api/activities/past/[id]/route.ts", import.meta.url), "utf8");
+const plannedItemSource = await readFile(new URL("../src/app/api/activities/planned/[id]/route.ts", import.meta.url), "utf8");
 const contentSource = await readFile(new URL("../src/lib/content.ts", import.meta.url), "utf8");
 const seedSource = await readFile(new URL("../scripts/seed-site-content.mjs", import.meta.url), "utf8");
 const mineUiSource = await readFile(new URL("../src/components/mine-activities.tsx", import.meta.url), "utf8");
@@ -65,12 +68,26 @@ test("transition SQL is conditional and never deletes activity rows", () => {
   assert.match(archiveSource, /commit\(\)/);
 });
 
-test("archive access is authenticated, department scoped, and mutations use POST", () => {
+test("archive access is authenticated, creator scoped for unit users, and mutations use POST", () => {
   assert.match(archiveActionSource, /getCurrentUser/);
   assert.match(archiveActionSource, /export async function POST/);
-  assert.match(archiveSource, /main_department = \?/);
+  assert.match(archiveSource, /created_by = \?/);
+  assert.match(archiveListSource, /a\.created_by = \?/);
   assert.match(archiveListSource, /a\.purged_at IS NULL/);
   assert.match(archiveListSource, /a\.deleted_at IS NOT NULL/);
+});
+
+test("activity edits and media access are scoped to the creator for unit users", () => {
+  assert.match(mineApiSource, /createdBy: user\.role === "admin" \? null : user\.id/);
+  assert.match(archiveListSource, /conditions\.push\("a\.created_by = \?"\)/);
+  for (const source of [pastItemSource, plannedItemSource]) {
+    assert.match(source, /ownershipClause = user\.role === "admin" \? "" : " AND created_by = \?"/);
+  }
+  assert.match(archiveSource, /ownerSql = input\.user\.role === "admin" \? "" : " AND created_by = \?"/);
+  assert.match(imageSource, /String\(image\.created_by\) !== user\.id/);
+  assert.match(bannerSource, /String\(banner\.created_by\) !== user\.id/);
+  assert.match(homeSource, /past_activities WHERE deleted_at IS NULL AND created_by = \?/);
+  assert.match(homeSource, /planned_activities WHERE deleted_at IS NULL AND created_by = \?/);
 });
 
 test("purged activities are excluded from active and image queries", () => {

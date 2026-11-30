@@ -18,6 +18,9 @@ function createPool(): Pool {
     );
   }
 
+  // Set DB_SSL=true in web/.env.local for TiDB Cloud
+  const useSsl = process.env.DB_SSL === "true";
+
   return mysql.createPool({
     host,
     port,
@@ -28,6 +31,9 @@ function createPool(): Pool {
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
+    ...(useSsl
+      ? { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }
+      : {}),
   });
 }
 

@@ -31,7 +31,7 @@ function getCurrentFiscalYear(): number {
 
 async function getActivityCounts(
   role: "admin" | "unit_user",
-  departmentCode: string | null,
+  userId: string,
 ) {
   const db = getDb();
   if (role === "admin") {
@@ -51,18 +51,14 @@ async function getActivityCounts(
     };
   }
 
-  if (!departmentCode) {
-    return { past: 0, planned: 0 };
-  }
-
   const [[pastRows], [plannedRows]] = await Promise.all([
     db.execute<CountRow[]>(
-      "SELECT COUNT(*) AS total FROM past_activities WHERE deleted_at IS NULL AND main_department = ?",
-      [departmentCode],
+      "SELECT COUNT(*) AS total FROM past_activities WHERE deleted_at IS NULL AND created_by = ?",
+      [userId],
     ),
     db.execute<CountRow[]>(
-      "SELECT COUNT(*) AS total FROM planned_activities WHERE deleted_at IS NULL AND main_department = ?",
-      [departmentCode],
+      "SELECT COUNT(*) AS total FROM planned_activities WHERE deleted_at IS NULL AND created_by = ?",
+      [userId],
     ),
   ]);
   return {
@@ -100,7 +96,7 @@ export default async function Home() {
       "home.mine_hint",
       "home.announcements.title",
     ]),
-    getActivityCounts(user.role, user.department_code),
+    getActivityCounts(user.role, user.id),
     getVisibleHomeAnnouncements(),
   ]);
 

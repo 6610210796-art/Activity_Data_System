@@ -34,8 +34,8 @@ export async function changeActivityArchiveState(input: {
   try {
     await connection.beginTransaction();
     transactionStarted = true;
-    const ownerSql = input.user.role === "admin" ? "" : " AND main_department = ?";
-    const ownerValues = input.user.role === "admin" ? [input.id] : [input.id, input.user.department_code ?? ""];
+    const ownerSql = input.user.role === "admin" ? "" : " AND created_by = ?";
+    const ownerValues = input.user.role === "admin" ? [input.id] : [input.id, input.user.id];
     const [rows] = await connection.execute<ActivityRow[]>(
       `SELECT id, title, main_department, deleted_at, purged_at
        FROM ${table} WHERE id = ?${ownerSql} FOR UPDATE`, ownerValues,

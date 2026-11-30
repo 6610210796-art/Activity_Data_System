@@ -118,7 +118,7 @@ export function LoginForm({ labels }: LoginFormProps) {
   }
 
   return (
-    <form className="space-y-5" onSubmit={handleSubmit}>
+    <form className="login-form" onSubmit={handleSubmit}>
       <label className="block">
         <span className="mb-2 block text-sm font-semibold text-slate-700">
           {labels.email}
@@ -136,28 +136,32 @@ export function LoginForm({ labels }: LoginFormProps) {
         </span>
       </label>
 
-      <label className="block">
-        <span className="mb-2 block text-sm font-semibold text-slate-700">
-          {labels.password}
-        </span>
-        <span className="input-wrap">
-          <LockKeyhole aria-hidden="true" size={18} />
-          <input
-            autoComplete="current-password"
-            className="login-input"
-            name="password"
-            placeholder={labels.passwordPlaceholder}
-            required
-            type={showPassword ? "text" : "password"}
-          />
-          <button aria-label={showPassword ? labels.hidePassword : labels.showPassword} aria-pressed={showPassword} className="password-visibility" onClick={() => setShowPassword((value) => !value)} type="button">
-            {showPassword ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
-          </button>
-        </span>
-      </label>
+      <div className="login-password-group">
+        <label className="block">
+          <span className="mb-2 block text-sm font-semibold text-slate-700">
+            {labels.password}
+          </span>
+          <span className="input-wrap">
+            <LockKeyhole aria-hidden="true" size={18} />
+            <input
+              autoComplete="current-password"
+              className="login-input"
+              name="password"
+              placeholder={labels.passwordPlaceholder}
+              required
+              type={showPassword ? "text" : "password"}
+            />
+            <button aria-label={showPassword ? labels.hidePassword : labels.showPassword} aria-pressed={showPassword} className="password-visibility" onClick={() => setShowPassword((value) => !value)} type="button">
+              {showPassword ? <EyeOff aria-hidden="true" size={18} /> : <Eye aria-hidden="true" size={18} />}
+            </button>
+          </span>
+        </label>
 
-      <div className="-mt-3 flex justify-end">
-        <button className="text-sm text-blue-600 hover:underline" onClick={openForgotPassword} type="button">{labels.forgot}</button>
+        <div className="login-forgot-link-row">
+          <button className="login-forgot-link" onClick={openForgotPassword} type="button">
+            {labels.forgot}
+          </button>
+        </div>
       </div>
 
       {error ? (
@@ -171,7 +175,7 @@ export function LoginForm({ labels }: LoginFormProps) {
       ) : null}
 
       <button
-        className="primary-button flex w-full items-center justify-center gap-2"
+        className="primary-button login-submit-button"
         disabled={isSubmitting}
         type="submit"
       >

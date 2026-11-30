@@ -60,14 +60,31 @@ test("mine list and both tab counts share parameterized AND filters", () => {
     fiscalYear: 2570,
     quarterNo: 3,
     activityTypeId: 4,
-    departmentCode: "STI",
+    createdBy: "user-uuid",
+    departmentCode: null,
     search: "seminar",
   });
   assert.equal(
     result.sql,
-    "a.deleted_at IS NULL AND a.main_department = ? AND a.fiscal_year = ? AND a.quarter_no = ? AND a.activity_type_id = ? AND a.title LIKE ?",
+    "a.deleted_at IS NULL AND a.created_by = ? AND a.fiscal_year = ? AND a.quarter_no = ? AND a.activity_type_id = ? AND a.title LIKE ?",
   );
-  assert.deepEqual(result.values, ["STI", 2570, 3, 4, "%seminar%"]);
+  assert.deepEqual(result.values, ["user-uuid", 2570, 3, 4, "%seminar%"]);
+});
+
+test("admin mine filters can scope by department without a creator restriction", () => {
+  const result = buildMineActivityConditions({
+    fiscalYear: null,
+    quarterNo: null,
+    activityTypeId: null,
+    createdBy: null,
+    departmentCode: "STI",
+    search: "",
+  });
+  assert.equal(
+    result.sql,
+    "a.deleted_at IS NULL AND a.main_department = ?",
+  );
+  assert.deepEqual(result.values, ["STI"]);
 });
 
 test("dashboard past filters combine fiscal period, type, and main/co-organizer department", () => {

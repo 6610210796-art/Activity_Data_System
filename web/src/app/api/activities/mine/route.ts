@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
 
   const requestedDepartment = params.get("departmentCode");
   const departmentCode =
-    user.role === "unit_user" ? user.department_code : requestedDepartment;
+    user.role === "admin" ? requestedDepartment : null;
   const search = (params.get("search") ?? "").trim().slice(0, 150);
   const page = parsePage(params.get("page"));
   const db = getDb();
@@ -106,24 +106,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ errorKey: "err.filter.invalid" }, { status: 400 });
     }
   }
-  const unitDepartment =
-    user.role === "unit_user" ? user.department_code : null;
-  if (user.role === "unit_user" && unitDepartment === null) {
-    return NextResponse.json({
-      counts: { past: 0, planned: 0 },
-      items: [],
-      total: 0,
-      page,
-      pageSize: 10,
-      totalPages: 1,
-    });
-  }
-
   const sharedFilters = buildMineActivityConditions({
     fiscalYear,
     quarterNo,
     activityTypeId,
-    departmentCode: unitDepartment ?? departmentCode,
+    createdBy: user.role === "admin" ? null : user.id,
+    departmentCode,
     search,
   });
 
@@ -151,6 +139,11 @@ export async function GET(request: NextRequest) {
   const currentPage = Math.min(page, totalPages);
   const offset = (currentPage - 1) * pageSize;
 
+  // TiDB/MySQL 8 reject LIMIT ? OFFSET ? with prepared parameters from mysql2.
+  // Both values are computed integers (never user input), so inline them.
+  const safeLimit = Math.max(1, Math.trunc(pageSize));
+  const safeOffset = Math.max(0, Math.trunc(offset));
+
   const pastSelect = `
     SELECT a.id, a.fiscal_year, a.quarter_no, a.title, a.main_department,
       d.name_th AS department_name, d.is_active AS department_active, a.activity_type_id,
@@ -164,7 +157,7 @@ export async function GET(request: NextRequest) {
     LEFT JOIN activity_types AS at ON at.id = a.activity_type_id
     WHERE ${whereSql}
     ORDER BY a.created_at DESC, a.id DESC
-    LIMIT ? OFFSET ?`;
+    LIMIT ${safeLimit} OFFSET ${safeOffset}`;
   const plannedSelect = `
     SELECT a.id, a.fiscal_year, a.quarter_no, a.title, a.main_department,
       d.name_th AS department_name, d.is_active AS department_active, a.activity_type_id,
@@ -179,10 +172,10 @@ export async function GET(request: NextRequest) {
     LEFT JOIN activity_types AS at ON at.id = a.activity_type_id
     WHERE ${whereSql}
     ORDER BY a.created_at DESC, a.id DESC
-    LIMIT ? OFFSET ?`;
+    LIMIT ${safeLimit} OFFSET ${safeOffset}`;
   const [rows] = await db.execute<ActivityRow[]>(
     kind === "past" ? pastSelect : plannedSelect,
-    [...values, pageSize, offset],
+    values,
   );
 
   const { "form.option.inactive": inactiveSuffix } = await getSiteContent(["form.option.inactive"]);

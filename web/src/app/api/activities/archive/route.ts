@@ -48,12 +48,18 @@ export async function GET(request: NextRequest) {
   if (fiscalYear !== null && !allowedYears.has(fiscalYear)) return NextResponse.json({ errorKey: "err.filter.invalid" }, { status: 400 });
   const db = getDb();
   const requestedDepartment = params.get("departmentCode");
-  const department = user.role === "admin" ? requestedDepartment : user.department_code;
+  const department = user.role === "admin" ? requestedDepartment : null;
   const search = (params.get("search") ?? "").trim().slice(0, 150);
   const table = kind === "past" ? "past_activities" : "planned_activities";
   const conditions = ["a.deleted_at IS NOT NULL", "a.purged_at IS NULL"];
   const values: (string | number)[] = [];
-  if (department) { conditions.push("a.main_department = ?"); values.push(department); }
+  if (user.role === "unit_user") {
+    conditions.push("a.created_by = ?");
+    values.push(user.id);
+  } else if (department) {
+    conditions.push("a.main_department = ?");
+    values.push(department);
+  }
   if (fiscalYear !== null) { conditions.push("a.fiscal_year = ?"); values.push(fiscalYear); }
   if (quarterNo !== null) { conditions.push("a.quarter_no = ?"); values.push(quarterNo); }
   if (activityTypeId !== null) { conditions.push("a.activity_type_id = ?"); values.push(activityTypeId); }

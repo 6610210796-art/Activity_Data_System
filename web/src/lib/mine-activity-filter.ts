@@ -2,6 +2,7 @@ export interface MineActivityFilterInput {
   fiscalYear: number | null;
   quarterNo: number | null;
   activityTypeId: number | null;
+  createdBy: string | null;
   departmentCode: string | null;
   search: string;
 }
@@ -9,6 +10,10 @@ export interface MineActivityFilterInput {
 export function buildMineActivityConditions(filters: MineActivityFilterInput) {
   const conditions = ["a.deleted_at IS NULL"];
   const values: (number | string)[] = [];
+  if (filters.createdBy !== null) {
+    conditions.push("a.created_by = ?");
+    values.push(filters.createdBy);
+  }
   if (filters.departmentCode !== null) {
     conditions.push("a.main_department = ?");
     values.push(filters.departmentCode);

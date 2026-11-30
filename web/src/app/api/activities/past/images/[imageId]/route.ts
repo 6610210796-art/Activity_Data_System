@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 
 interface ActivityImageRow extends RowDataPacket {
   file_path: string;
-  main_department: string;
+  created_by: string;
 }
 
 export async function GET(
@@ -28,7 +28,7 @@ export async function GET(
 
   const archiveScope = new URL(request.url).searchParams.get("scope") === "archive";
   const [rows] = await getDb().execute<ActivityImageRow[]>(
-    `SELECT pai.file_path, pa.main_department
+    `SELECT pai.file_path, pa.created_by
      FROM past_activity_images AS pai
      INNER JOIN past_activities AS pa ON pa.id = pai.past_id
      WHERE pai.id = ? AND ((? = 1 AND pa.deleted_at IS NOT NULL AND pa.purged_at IS NULL)
@@ -39,8 +39,7 @@ export async function GET(
   const image = rows[0];
   if (
     !image ||
-    (user.role === "unit_user" &&
-      (!user.department_code || image.main_department !== user.department_code))
+    (user.role === "unit_user" && String(image.created_by) !== user.id)
   ) {
     return new NextResponse(null, { status: 404 });
   }

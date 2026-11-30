@@ -71,16 +71,17 @@ export async function GET(
   if (!validId(id)) return NextResponse.json({ errorKey: "err.save" }, { status: 404 });
 
   const db = getDb();
+  const ownershipClause = user.role === "admin" ? "" : " AND created_by = ?";
+  const ownershipValues = user.role === "admin" ? [id] : [id, user.id];
   const [rows] = await db.execute<ActivityRow[]>(
     `SELECT id, fiscal_year, quarter_no, title, main_department,
             activity_type_id, participant_type_id, start_date, end_date,
             total_participants, result_summary, satisfaction_percent,
             image_consent, location, ref_link, planned_id
      FROM past_activities
-     WHERE id = ? AND deleted_at IS NULL
-       AND (? = 'admin' OR main_department = ?)
+     WHERE id = ? AND deleted_at IS NULL${ownershipClause}
      LIMIT 1`,
-    [id, user.role, user.department_code ?? ""],
+    ownershipValues,
   );
   const activity = rows[0];
   if (!activity) return NextResponse.json({ errorKey: "err.save" }, { status: 404 });
@@ -310,24 +311,25 @@ export async function PATCH(
       return NextResponse.json({ errorKey: "err.department.invalid", field: "main_department" }, { status: 403 });
     }
     const db = getDb();
+    const ownershipClause = user.role === "admin" ? "" : " AND created_by = ?";
+    const ownershipValues = user.role === "admin" ? [id] : [id, user.id];
     const [priorRows] = await db.execute<RowDataPacket[]>(
       `SELECT main_department, activity_type_id, participant_type_id
          FROM past_activities
-        WHERE id = ? AND deleted_at IS NULL AND purged_at IS NULL LIMIT 1`,
-      [id],
+        WHERE id = ? AND deleted_at IS NULL AND purged_at IS NULL${ownershipClause} LIMIT 1`,
+      ownershipValues,
     );
     const prior = priorRows[0] as {
       main_department?: string;
       activity_type_id?: number | string;
       participant_type_id?: number | string;
     } | undefined;
+    if (!prior) return NextResponse.json({ errorKey: "err.save" }, { status: 404 });
     const [priorCoRows] = await db.execute<(RowDataPacket & { department_code: string })[]>(
       "SELECT department_code FROM past_co_organizers WHERE past_id = ?",
       [id],
     );
-    const previousDepartments = prior
-      ? [prior.main_department ?? "", ...priorCoRows.map((row) => row.department_code)]
-      : [];
+    const previousDepartments = [prior.main_department ?? "", ...priorCoRows.map((row) => row.department_code)];
 
     const [[quarterRows], canUseMain, canUseType, canUseParticipant] = await Promise.all([
       db.execute<RowDataPacket[]>("SELECT no FROM quarters WHERE no = ? LIMIT 1", [quarterNo]),
@@ -365,8 +367,6 @@ export async function PATCH(
     connection = await db.getConnection();
     await connection.beginTransaction();
     transactionStarted = true;
-    const ownershipClause = user.role === "admin" ? "" : " AND main_department = ?";
-    const ownershipValues = user.role === "admin" ? [id] : [id, user.department_code ?? ""];
     const [existingRows] = await connection.execute<ActivityRow[]>(
       `SELECT id FROM past_activities
        WHERE id = ? AND deleted_at IS NULL${ownershipClause} FOR UPDATE`,

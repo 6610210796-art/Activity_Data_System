@@ -424,6 +424,51 @@ label {
   font-weight: 600;
 }
 
+.login-card-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.login-password-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-forgot-link-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.login-forgot-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--blue);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.login-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.login-submit-button {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 .input-wrap {
   display: flex;
   min-height: 48px;
@@ -498,13 +543,33 @@ label {
 }
 
 .login-notice {
-  margin: 18px 0 0;
+  margin: 0;
   border-radius: 12px;
   background: #eef5fc;
   padding: 13px 15px;
   color: #315d8a;
   font-size: 14px;
   line-height: 1.7;
+}
+
+.login-register-success,
+.login-register {
+  margin: 0;
+}
+
+.login-register {
+  color: #718198;
+  text-align: center;
+}
+
+.login-register-link {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.login-register-link:hover {
+  text-decoration: underline;
 }
 
 .activity-card-link {
