@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ImagePlus, Info, Save } from "lucide-react";
+import { ImagePlus, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ActivityCategorySelector } from "@/components/activity-category-selector";
 import { ActivityFormHeader } from "@/components/activity-form-header";
+import { ThaiDateField } from "@/components/thai-date-field";
 import {
   getInitialMainDepartment,
   updateMainDepartment,
@@ -20,11 +22,9 @@ import type {
 } from "@/lib/past-activity-data";
 import type { ContentKey, SiteContent } from "@/lib/content";
 import {
-  formatBuddhistCalendarDate,
   formatQuarterDateRangeMessage,
   formatQuarterDateError,
   getBangkokToday,
-  getDateInputYear,
   getQuarterDateRange,
   getVisibleActivityDateError,
   validateActivityDates,
@@ -321,7 +321,6 @@ export function PastActivityForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  const [activityTooltipOpen, setActivityTooltipOpen] = useState(false);
 
   const plannedRequest = useRef<AbortController | null>(null);
 
@@ -713,9 +712,6 @@ export function PastActivityForm({
 
   const titleLength = [...values.title].length;
   const resultLength = [...values.resultSummary].length;
-  const selectedActivityType = activityTypes.find(
-    (activityType) => String(activityType.id) === values.activityTypeId,
-  );
   const quarterDateRange = getQuarterDateRange(
     Number(values.fiscalYear),
     Number(values.quarterNo),
@@ -731,11 +727,9 @@ export function PastActivityForm({
       ? quarterDateRange.end
       : today
     : undefined;
-  const formattedStartDate = formatBuddhistCalendarDate(values.startDate);
-  const formattedEndDate = formatBuddhistCalendarDate(values.endDate);
   const validStartDate = Boolean(
     quarterDateRange &&
-      formattedStartDate &&
+      values.startDate &&
       values.startDate >= quarterDateRange.start &&
       values.startDate <= quarterDateRange.end,
   );
@@ -744,26 +738,6 @@ export function PastActivityForm({
       ? values.startDate
       : quarterDateRange.start
     : undefined;
-  const startDateYear = getDateInputYear(values.startDate);
-  const endDateYear = getDateInputYear(values.endDate);
-  const startDateAssistance =
-    startDateYear !== null && startDateYear > 2400
-      ? content["form.date.year_hint"]
-      : formattedStartDate
-        ? content["form.date.selected_be"].replace(
-            "{date}",
-            formattedStartDate,
-          )
-        : "";
-  const endDateAssistance =
-    endDateYear !== null && endDateYear > 2400
-      ? content["form.date.year_hint"]
-      : formattedEndDate
-        ? content["form.date.selected_be"].replace(
-            "{date}",
-            formattedEndDate,
-          )
-        : "";
   const currentValidationErrors = validate();
   const visibleDateError = getVisibleActivityDateError(
     {
@@ -1127,63 +1101,27 @@ export function PastActivityForm({
             label={content["form1.field.activity_type"]}
             required
           >
-            <div className="past-input-with-tooltip">
-              <select
-                aria-describedby={
-                  visibleFieldErrors.activity_type_id
-                    ? "activity_type_id-error"
-                    : selectedActivityType?.description
-                      ? "activity-type-description"
-                      : undefined
-                }
-                className="past-input"
-                id="activity_type_id"
-                onChange={(event) => {
-                  updateValue("activityTypeId", event.currentTarget.value);
-                  setActivityTooltipOpen(false);
-                }}
-                required
-                value={values.activityTypeId}
-              >
-                <option value="">{content["form1.select.placeholder"]}</option>
-                {activityTypes.map((activityType) => (
-                  <option
-                    disabled={activityType.inactive && String(activityType.id) !== values.activityTypeId}
-                    key={activityType.id}
-                    title={activityType.description ?? ""}
-                    value={activityType.id}
-                  >
-                    {activityType.name_th}
-                  </option>
-                ))}
-              </select>
-              <button
-                aria-describedby={
-                  selectedActivityType?.description
-                    ? "activity-type-description"
-                    : "activity-type-help"
-                }
-                aria-expanded={activityTooltipOpen}
-                aria-label={content["form1.field.activity_type"]}
-                className={`past-tooltip-trigger${activityTooltipOpen ? " past-tooltip-open" : ""}`}
-                disabled={!selectedActivityType?.description}
-                onClick={() =>
-                  setActivityTooltipOpen((isOpen) => !isOpen)
-                }
-                type="button"
-              >
-                <Info aria-hidden="true" size={16} />
-                {selectedActivityType?.description ? (
-                  <span
-                    className="past-tooltip-bubble"
-                    id="activity-type-description"
-                    role="tooltip"
-                  >
-                    {selectedActivityType.description}
-                  </span>
-                ) : null}
-              </button>
-            </div>
+            <ActivityCategorySelector
+              describedBy={
+                visibleFieldErrors.activity_type_id
+                  ? "activity_type_id-error"
+                  : "activity-type-help"
+              }
+              id="activity_type_id"
+              infoLabel={content["form1.activity_type.info"]}
+              invalid={Boolean(visibleFieldErrors.activity_type_id)}
+              label={content["form1.field.activity_type"]}
+              name="activity_type_id"
+              onChange={(activityTypeId) => {
+                updateValue("activityTypeId", activityTypeId);
+              }}
+              options={activityTypes}
+              placeholder={content["form1.select.placeholder"]}
+              popoverCloseLabel={content["form1.activity_type.popover_close"]}
+              popoverTitle={content["form1.activity_type.popover_title"]}
+              required
+              value={values.activityTypeId}
+            />
             <p className="past-field-help" id="activity-type-help">
               {content["form1.help.activity_type"]}
             </p>
@@ -1227,22 +1165,17 @@ export function PastActivityForm({
             label={content["form1.field.start_date"]}
             required
           >
-            <input
-            aria-describedby={`${visibleFieldErrors.start_date ? "start_date-error" : "start_date-help"}${startDateAssistance ? " start_date-calendar-help" : ""}`}
-              className="past-input"
+            <ThaiDateField
+              content={content}
+              describedBy={visibleFieldErrors.start_date ? "start_date-error" : "start_date-help"}
               id="start_date"
-            max={startDateMax}
-            min={quarterDateRange?.start}
-              onChange={(event) => updateValue("startDate", event.currentTarget.value)}
+              invalid={Boolean(visibleFieldErrors.start_date)}
+              max={startDateMax}
+              min={quarterDateRange?.start}
+              onChange={(iso) => updateValue("startDate", iso)}
               required
-              type="date"
               value={values.startDate}
             />
-          {startDateAssistance ? (
-            <p className="past-field-help" id="start_date-calendar-help">
-              {startDateAssistance}
-            </p>
-          ) : null}
           </FormField>
 
           <FormField
@@ -1253,22 +1186,17 @@ export function PastActivityForm({
             label={content["form1.field.end_date"]}
             required
           >
-            <input
-            aria-describedby={`${visibleFieldErrors.end_date ? "end_date-error" : "end_date-help"}${endDateAssistance ? " end_date-calendar-help" : ""}`}
-              className="past-input"
+            <ThaiDateField
+              content={content}
+              describedBy={visibleFieldErrors.end_date ? "end_date-error" : "end_date-help"}
               id="end_date"
-            max={quarterDateRange?.end}
-            min={endDateMin}
-              onChange={(event) => updateValue("endDate", event.currentTarget.value)}
+              invalid={Boolean(visibleFieldErrors.end_date)}
+              max={quarterDateRange?.end}
+              min={endDateMin}
+              onChange={(iso) => updateValue("endDate", iso)}
               required
-              type="date"
               value={values.endDate}
             />
-          {endDateAssistance ? (
-            <p className="past-field-help" id="end_date-calendar-help">
-              {endDateAssistance}
-            </p>
-          ) : null}
           </FormField>
 
           <FormField

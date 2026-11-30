@@ -147,7 +147,8 @@ test("announcement UI shows Thai dates under date inputs and keeps four statuses
   assert.match(adminUi, /activeTab === "assets"/);
   assert.match(adminUi, /activeTab === "announcements"/);
   assert.match(adminUi, /activeTab === "options"/);
-  assert.match(adminUi, /type="date"/);
+  assert.match(adminUi, /<ThaiDateField/);
+  assert.doesNotMatch(adminUi, /type="date"/);
   assert.match(adminUi, /formatThaiShortDate\(announcementForm\.startDate\)/);
   assert.match(adminUi, /formatThaiShortDate\(announcementForm\.endDate\)/);
   for (const status of ["active", "upcoming", "expired", "inactive"]) {

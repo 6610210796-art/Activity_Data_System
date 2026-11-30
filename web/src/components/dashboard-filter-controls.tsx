@@ -64,28 +64,24 @@ export function DashboardFilterControls({
     <form className="dashboard-filters" aria-busy={pending} onSubmit={(event) => event.preventDefault()}>
       {pending ? <span className="filter-loading-bar dashboard-filter-progress" aria-hidden="true" /> : null}
       <label>
-        <span>{content["dashboard.filter.fiscal_year"]}</span>
         <select aria-label={content["dashboard.filter.fiscal_year"]} value={selection.fiscalYear} name="fiscal_year" onChange={(event) => update("fiscal_year", event.target.value)}>
           {options.fiscalYears.map((year) => <option key={year} value={year}>{year}</option>)}
         </select>
       </label>
       <label>
-        <span>{content["dashboard.filter.quarter"]}</span>
         <select aria-label={content["dashboard.filter.quarter"]} value={selection.quarter} name="quarter" onChange={(event) => update("quarter", event.target.value)}>
           {options.quarters.map((quarter) => <option key={quarter.no} value={quarter.no}>{quarter.label_th}</option>)}
         </select>
       </label>
       <label>
-        <span>{content["dashboard.filter.department"]}</span>
         <select aria-label={content["dashboard.filter.department"]} value={selection.department} name="department" onChange={(event) => update("department", event.target.value)}>
-          <option value="">{content["dashboard.filter.all"]}</option>
+          <option value="">{content["all.filter.department"]}</option>
           {options.filterDepartments.map((department) => <option key={department.code} value={department.code}>{department.code} — {department.name_th}</option>)}
         </select>
       </label>
       <label>
-        <span>{content["dashboard.filter.activity_type"]}</span>
         <select aria-label={content["dashboard.filter.activity_type"]} value={selection.activityType} name="activity_type" onChange={(event) => update("activity_type", event.target.value)}>
-          <option value="">{content["dashboard.filter.all"]}</option>
+          <option value="">{content["all.filter.activity_type"]}</option>
           {options.filterActivityTypes.map((activityType) => <option key={activityType.id} value={activityType.id}>{activityType.name_th}</option>)}
         </select>
       </label>

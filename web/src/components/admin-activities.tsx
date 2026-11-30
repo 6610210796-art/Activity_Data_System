@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { SiteContent } from "@/lib/content";
+import type { ContentKey, SiteContent } from "@/lib/content";
 import type {
   AdminActivitiesOptions,
   AdminActivitiesPageData,
@@ -95,6 +95,17 @@ function formatContent(template: string, values: Record<string, string>): string
     template,
   );
 }
+
+const STATUS_TABS: readonly {
+  value: AdminActivitiesFilters["status"];
+  label: ContentKey;
+}[] = [
+  { value: "all", label: "all.status.all" },
+  { value: "past", label: "all.status.past" },
+  { value: "planned", label: "all.status.planned" },
+  { value: "confirmed", label: "all.status.confirmed" },
+  { value: "unconfirmed", label: "all.status.unconfirmed" },
+];
 
 export function AdminActivities({
   content,
@@ -231,72 +242,90 @@ export function AdminActivities({
       ) : null}
 
       <form className="all-filter-card" onSubmit={submitSearch}>
-        <label className="all-search-field">
-          <Search aria-hidden="true" size={17} />
-          <input
-            aria-label={content["all.search.placeholder"]}
-            name="q"
-            type="search"
-            value={search}
-            onChange={(event) => {
-              const value = event.target.value;
-              setSearch(value);
-              if (searchTimer.current) clearTimeout(searchTimer.current);
-              searchTimer.current = setTimeout(() => navigate({ search: value }, "replace"), 350);
-            }}
-            placeholder={content["all.search.placeholder"]}
-          />
-        </label>
-        <select aria-label={content["all.filter.year"]} name="fy" value={activeFilters.fiscalYear?.toString() ?? ""} onChange={(event) => navigate({ fiscalYear: event.target.value ? Number(event.target.value) : null }, "push")}>
-          <option value="">{content["all.filter.year"]}</option>
-          {options.fiscalYears.map((year) => (
-            <option key={year} value={year}>
-              ปีงบประมาณ {year}
-            </option>
-          ))}
-        </select>
-        <select aria-label={content["all.filter.quarter"]} name="quarter" value={activeFilters.quarterNo?.toString() ?? ""} onChange={(event) => navigate({ quarterNo: event.target.value ? Number(event.target.value) : null }, "push")}>
-          <option value="">{content["all.filter.quarter"]}</option>
-          {options.quarters.map((quarter) => (
-            <option key={quarter.no} value={quarter.no}>
-              {quarter.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={content["all.filter.activity_type"]}
-          name="activity_type"
-          value={activeFilters.activityTypeId?.toString() ?? ""}
-          onChange={(event) => navigate({ activityTypeId: event.target.value ? Number(event.target.value) : null }, "push")}
+        <div className="all-filter-controls">
+          <label className="all-search-field">
+            <Search aria-hidden="true" size={17} />
+            <input
+              aria-label={content["all.search.placeholder"]}
+              name="q"
+              type="search"
+              value={search}
+              onChange={(event) => {
+                const value = event.target.value;
+                setSearch(value);
+                if (searchTimer.current) clearTimeout(searchTimer.current);
+                searchTimer.current = setTimeout(() => navigate({ search: value }, "replace"), 350);
+              }}
+              placeholder={content["all.search.placeholder"]}
+            />
+          </label>
+          <select aria-label={content["all.filter.year"]} name="fy" value={activeFilters.fiscalYear?.toString() ?? ""} onChange={(event) => navigate({ fiscalYear: event.target.value ? Number(event.target.value) : null }, "push")}>
+            <option value="">{content["all.filter.year"]}</option>
+            {options.fiscalYears.map((year) => (
+              <option key={year} value={year}>
+                ปีงบประมาณ {year}
+              </option>
+            ))}
+          </select>
+          <select aria-label={content["all.filter.quarter"]} name="quarter" value={activeFilters.quarterNo?.toString() ?? ""} onChange={(event) => navigate({ quarterNo: event.target.value ? Number(event.target.value) : null }, "push")}>
+            <option value="">{content["all.filter.quarter"]}</option>
+            {options.quarters.map((quarter) => (
+              <option key={quarter.no} value={quarter.no}>
+                {quarter.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={content["all.filter.activity_type"]}
+            name="activity_type"
+            value={activeFilters.activityTypeId?.toString() ?? ""}
+            onChange={(event) => navigate({ activityTypeId: event.target.value ? Number(event.target.value) : null }, "push")}
+          >
+            <option value="">{content["all.filter.activity_type"]}</option>
+            {options.activityTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={content["all.filter.department"]}
+            name="department"
+            value={activeFilters.departmentCode ?? ""}
+            onChange={(event) => navigate({ departmentCode: event.target.value || null }, "push")}
+          >
+            <option value="">{content["all.filter.department"]}</option>
+            {options.departments.map((department) => (
+              <option key={department.code} value={department.code}>
+                {department.code} — {department.name}
+              </option>
+            ))}
+          </select>
+          <ClearFiltersButton href="/admin/activities" label={content["all.filter.clear"]} />
+        </div>
+        <div
+          aria-label={content["all.column.status"]}
+          className="all-status-tabs mt-3 flex w-fit flex-wrap items-center gap-2 rounded-2xl border border-[#CBE4FA] bg-[#EBF4FD] p-1.5"
+          role="tablist"
         >
-          <option value="">{content["all.filter.activity_type"]}</option>
-          {options.activityTypes.map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={content["all.filter.department"]}
-          name="department"
-          value={activeFilters.departmentCode ?? ""}
-          onChange={(event) => navigate({ departmentCode: event.target.value || null }, "push")}
-        >
-          <option value="">{content["all.filter.department"]}</option>
-          {options.departments.map((department) => (
-            <option key={department.code} value={department.code}>
-              {department.code} — {department.name}
-            </option>
-          ))}
-        </select>
-        <select aria-label={content["all.column.status"]} name="status" value={activeFilters.status} onChange={(event) => navigate({ status: event.target.value as AdminActivitiesFilters["status"] }, "push")}>
-          <option value="all">{content["all.status.all"]}</option>
-          <option value="past">{content["all.status.past"]}</option>
-          <option value="planned">{content["all.status.planned"]}</option>
-          <option value="confirmed">{content["all.status.confirmed"]}</option>
-          <option value="unconfirmed">{content["all.status.unconfirmed"]}</option>
-        </select>
-        <ClearFiltersButton href="/admin/activities" label={content["all.filter.clear"]} />
+          {STATUS_TABS.map((tab) => {
+            const selected = activeFilters.status === tab.value;
+            return (
+              <button
+                aria-selected={selected}
+                className={selected
+                  ? "all-status-tab all-status-tab-active rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm sm:text-base"
+                  : "all-status-tab rounded-xl px-4 py-2.5 text-sm font-medium text-[#0A2667] sm:text-base"}
+                key={tab.value}
+                onClick={() => navigate({ status: tab.value }, "push")}
+                role="tab"
+                type="button"
+              >
+                {content[tab.label]}
+              </button>
+            );
+          })}
+        </div>
       </form>
 
       <section className="all-table-card" aria-busy={isPending}>

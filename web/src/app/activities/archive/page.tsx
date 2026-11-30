@@ -13,7 +13,7 @@ const pageContentKeys = [
   "common.back_to_list", "nav.home", "nav.past", "nav.planned", "nav.mine",
   "nav.admin_dashboard", "nav.all_activities", "nav.users",
   "mine.title", "mine.description", "mine.create_past", "mine.create_planned",
-  "mine.tab.past", "mine.tab.planned", "mine.search.label", "mine.search.placeholder",
+  "mine.tab.past", "mine.tab.planned", "mine.tab.past.label", "mine.tab.planned.label", "mine.search.label", "mine.search.placeholder",
   "mine.filter.year", "mine.fiscal_year.label", "mine.unit.people", "mine.filter.quarter",
   "mine.filter.activity_type", "mine.filter.department", "mine.filter.clear",
   "mine.column.title", "mine.column.quarter", "mine.column.activity_type", "mine.column.date",

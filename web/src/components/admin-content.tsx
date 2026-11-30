@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ThaiDateField } from "@/components/thai-date-field";
 import type { SiteContent } from "@/lib/content";
 import { getContentGroupLabel } from "@/lib/content-catalog";
 import { validateContentValue } from "@/lib/admin-content-policy";
@@ -946,7 +947,7 @@ export function AdminContent({
               </div>
             </aside>
             <div className="admin-content-entry-list">
-              <label className="admin-content-mobile-group">
+              <label className="admin-content-mobile-group card">
                 <span>{content["content.history.group"]}</span>
                 <select onChange={(event) => setSelectedGroup(event.target.value)} value={selectedGroup}>
                   <option value="">{content["content.history.all"]}</option>
@@ -1315,8 +1316,8 @@ export function AdminContent({
         {activeTab === "history" && (
           <div className="admin-content-history card">
             <div className="admin-content-history-filters">
-              <label><span>{content["content.history.from"]}</span><input onChange={(event) => changeHistoryFilter("from", event.target.value)} type="date" value={historyFilters.from} /></label>
-              <label><span>{content["content.history.to"]}</span><input onChange={(event) => changeHistoryFilter("to", event.target.value)} type="date" value={historyFilters.to} /></label>
+              <ThaiDateField content={content} id="history_from" label={content["content.history.from"]} onChange={(iso) => changeHistoryFilter("from", iso)} value={historyFilters.from} />
+              <ThaiDateField content={content} id="history_to" label={content["content.history.to"]} onChange={(iso) => changeHistoryFilter("to", iso)} value={historyFilters.to} />
               <label><span>{content["content.history.editor"]}</span><select onChange={(event) => changeHistoryFilter("editor", event.target.value)} value={historyFilters.editor}><option value="">{content["content.history.all"]}</option>{historyData?.editors.map((editor) => <option key={editor.id} value={editor.id}>{editor.name}</option>)}</select></label>
               <label><span>{content["content.history.group"]}</span><select onChange={(event) => changeHistoryFilter("group", event.target.value)} value={historyFilters.group}><option value="">{content["content.history.all"]}</option>{historyData?.groups.map((group) => <option key={group} value={group}>{getContentGroupLabel(group)}</option>)}</select></label>
               <label className="admin-content-history-search"><span>{content["content.history.search"]}</span><input onChange={(event) => changeHistoryFilter("q", event.target.value)} placeholder={content["content.history.search"]} value={historyFilters.q} /></label>
@@ -1481,16 +1482,28 @@ export function AdminContent({
                 <small>{content["content.announcements.help.body"]}</small>
               </label>
               <div className="admin-content-announce-dates">
-                <label>
-                  <span>{content["content.announcements.field.start"]}</span>
-                  <input onChange={(event) => setAnnouncementForm((current) => current ? { ...current, startDate: event.target.value } : current)} type="date" value={announcementForm.startDate} />
-                  <small>{content["content.announcements.help.date"]} {formatThaiShortDate(announcementForm.startDate)}</small>
-                </label>
-                <label>
-                  <span>{content["content.announcements.field.end"]}</span>
-                  <input onChange={(event) => setAnnouncementForm((current) => current ? { ...current, endDate: event.target.value } : current)} type="date" value={announcementForm.endDate} />
-                  <small>{content["content.announcements.help.date"]} {formatThaiShortDate(announcementForm.endDate)}</small>
-                </label>
+                <div className="admin-content-announce-date-field">
+                  <ThaiDateField
+                    content={content}
+                    describedBy="announcement_start_help"
+                    id="announcement_start"
+                    label={content["content.announcements.field.start"]}
+                    onChange={(iso) => setAnnouncementForm((current) => current ? { ...current, startDate: iso } : current)}
+                    value={announcementForm.startDate}
+                  />
+                  <small id="announcement_start_help">{content["content.announcements.help.date"]} {formatThaiShortDate(announcementForm.startDate)}</small>
+                </div>
+                <div className="admin-content-announce-date-field">
+                  <ThaiDateField
+                    content={content}
+                    describedBy="announcement_end_help"
+                    id="announcement_end"
+                    label={content["content.announcements.field.end"]}
+                    onChange={(iso) => setAnnouncementForm((current) => current ? { ...current, endDate: iso } : current)}
+                    value={announcementForm.endDate}
+                  />
+                  <small id="announcement_end_help">{content["content.announcements.help.date"]} {formatThaiShortDate(announcementForm.endDate)}</small>
+                </div>
               </div>
               <label className="admin-content-checkbox">
                 <input

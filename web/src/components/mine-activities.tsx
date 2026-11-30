@@ -257,31 +257,40 @@ export function MineActivities({
         </div>
       )}
     />
-    <section className="mine-card" aria-label={content[mode === "archive" ? "archive.title" : "mine.title"]}>
-      <div className="mine-tabs" role="tablist" aria-label={content["mine.title"]}>
+    <section className="mine-filter-card" aria-label={content[mode === "archive" ? "archive.title" : "mine.title"]}>
+      <div
+        aria-label={content["mine.title"]}
+        className="mine-tabs inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#CBE4FA] bg-[#EBF4FD] p-1.5"
+        role="tablist"
+      >
         <button
           aria-selected={filters.type === "past"}
-          className={filters.type === "past" ? "mine-tab mine-tab-active" : "mine-tab"}
+          className={filters.type === "past"
+            ? "mine-tab mine-tab-active rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm sm:text-base"
+            : "mine-tab rounded-xl px-4 py-2.5 text-sm font-medium text-[#0A2667] sm:text-base"}
           onClick={() => changeKind("past")}
           role="tab"
           type="button"
         >
-          {template(content["mine.tab.past"], { count: data.counts.past })}
+          {content["mine.tab.past.label"]}
+          <span className="tab-count">{data.counts.past}</span>
         </button>
         <button
           aria-selected={filters.type === "planned"}
-          className={filters.type === "planned" ? "mine-tab mine-tab-active" : "mine-tab"}
+          className={filters.type === "planned"
+            ? "mine-tab mine-tab-active rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm sm:text-base"
+            : "mine-tab rounded-xl px-4 py-2.5 text-sm font-medium text-[#0A2667] sm:text-base"}
           onClick={() => changeKind("planned")}
           role="tab"
           type="button"
         >
-          {template(content["mine.tab.planned"], { count: data.counts.planned })}
+          {content["mine.tab.planned.label"]}
+          <span className="tab-count">{data.counts.planned}</span>
         </button>
       </div>
 
       <form className="mine-filters" onSubmit={submitFilters}>
         <label className="mine-search-field">
-          <span>{content["mine.search.label"]}</span>
           <span className="mine-search-input">
             <Search aria-hidden="true" size={17} />
             <input
@@ -298,7 +307,6 @@ export function MineActivities({
           </span>
         </label>
         <label>
-          <span>{content["form1.field.fiscal_year"]}</span>
           <select aria-label={content["form1.field.fiscal_year"]}
             onChange={(event) => updateUrl({ ...filters, fiscalYear: event.target.value })}
             value={filters.fiscalYear}
@@ -308,7 +316,6 @@ export function MineActivities({
           </select>
         </label>
         <label>
-          <span>{content["form1.field.quarter"]}</span>
           <select aria-label={content["form1.field.quarter"]}
             onChange={(event) => updateUrl({ ...filters, quarterNo: event.target.value })}
             value={filters.quarterNo}
@@ -320,7 +327,6 @@ export function MineActivities({
           </select>
         </label>
         <label>
-          <span>{content["form1.field.activity_type"]}</span>
           <select aria-label={content["form1.field.activity_type"]}
             onChange={(event) => updateUrl({ ...filters, activityTypeId: event.target.value })}
             value={filters.activityTypeId}
@@ -333,7 +339,6 @@ export function MineActivities({
         </label>
         {role === "admin" ? (
           <label>
-            <span>{content["form1.field.main_department"]}</span>
             <select aria-label={content["form1.field.main_department"]}
               onChange={(event) => updateUrl({ ...filters, departmentCode: event.target.value })}
               value={filters.departmentCode}
@@ -351,7 +356,9 @@ export function MineActivities({
           <ClearFiltersButton label={content["mine.filter.clear"]} onClick={clearFilters} />
         </div>
       </form>
+    </section>
 
+    <section className="mine-table-card">
       {notice ? <p className="mine-notice" role="status">{notice}</p> : null}
       {error ? <p className="mine-error" role="alert">{error}</p> : null}
       <div className="mine-results" aria-busy={loading}>

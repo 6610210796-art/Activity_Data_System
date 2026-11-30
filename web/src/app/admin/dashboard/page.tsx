@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin-dashboard-data";
 import { getPreviousQuarter } from "@/lib/past-activity-validation";
 import {
+  DASHBOARD_EXPORT_CONTENT_KEYS,
   getSiteContent,
   type ContentKey,
 } from "@/lib/content";
@@ -37,6 +38,8 @@ const DASHBOARD_CONTENT_KEYS = [
   "dashboard.filter.department",
   "dashboard.filter.activity_type",
   "dashboard.filter.all",
+  "all.filter.department",
+  "all.filter.activity_type",
   "dashboard.filter.apply",
   "dashboard.filter.clear",
   "form.option.inactive",
@@ -66,6 +69,10 @@ const DASHBOARD_CONTENT_KEYS = [
   "dashboard.chart.trend.subtitle",
   "dashboard.chart.trend.activities",
   "dashboard.chart.trend.participants",
+  "dashboard.chart.footer.activity_type",
+  "dashboard.chart.footer.participant_type",
+  "dashboard.chart.footer.trend",
+  "dashboard.chart.footer.empty",
   "dashboard.featured.title",
   "dashboard.featured.no_image",
   "dashboard.featured.satisfaction",
@@ -84,6 +91,7 @@ const DASHBOARD_CONTENT_KEYS = [
   "dashboard.planned.awaiting",
   "dashboard.planned.view_all",
   "dashboard.source",
+  ...DASHBOARD_EXPORT_CONTENT_KEYS,
 ] as const satisfies readonly ContentKey[];
 
 interface DashboardPageProps {

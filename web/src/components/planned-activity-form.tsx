@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ImagePlus, Info, Save } from "lucide-react";
+import { ImagePlus, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ActivityCategorySelector } from "@/components/activity-category-selector";
 import { ActivityFormHeader } from "@/components/activity-form-header";
+import { ThaiDateField } from "@/components/thai-date-field";
 import {
   getInitialMainDepartment,
   handleMainDepartmentChange,
@@ -20,11 +22,9 @@ import type {
   QuarterOption,
 } from "@/lib/past-activity-data";
 import {
-  formatBuddhistCalendarDate,
   formatQuarterDateRangeMessage,
   formatQuarterDateError,
   getBangkokToday,
-  getDateInputYear,
   getQuarterDateRange,
   getVisibleActivityDateError,
   validateActivityDates,
@@ -239,7 +239,6 @@ export function PlannedActivityForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  const [activityTooltipOpen, setActivityTooltipOpen] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -474,9 +473,6 @@ export function PlannedActivityForm({
   }
 
   const titleLength = [...values.title].length;
-  const selectedActivityType = activityTypes.find(
-    (activityType) => String(activityType.id) === values.activityTypeId,
-  );
   const quarterDateRange = getQuarterDateRange(
     Number(values.fiscalYear),
     Number(values.quarterNo),
@@ -494,13 +490,9 @@ export function PlannedActivityForm({
         ? quarterDateRange.start
         : today
     : undefined;
-  const formattedExpectedStart = formatBuddhistCalendarDate(
-    values.expectedStart,
-  );
-  const formattedExpectedEnd = formatBuddhistCalendarDate(values.expectedEnd);
   const validStartDate = Boolean(
     quarterDateRange &&
-      formattedExpectedStart &&
+      values.expectedStart &&
       values.expectedStart >= quarterDateRange.start &&
       values.expectedStart <= quarterDateRange.end,
   );
@@ -509,26 +501,6 @@ export function PlannedActivityForm({
       ? values.expectedStart
       : quarterDateRange.start
     : undefined;
-  const expectedStartYear = getDateInputYear(values.expectedStart);
-  const expectedEndYear = getDateInputYear(values.expectedEnd);
-  const expectedStartAssistance =
-    expectedStartYear !== null && expectedStartYear > 2400
-      ? content["form.date.year_hint"]
-      : formattedExpectedStart
-        ? content["form.date.selected_be"].replace(
-            "{date}",
-            formattedExpectedStart,
-          )
-        : "";
-  const expectedEndAssistance =
-    expectedEndYear !== null && expectedEndYear > 2400
-      ? content["form.date.year_hint"]
-      : formattedExpectedEnd
-        ? content["form.date.selected_be"].replace(
-            "{date}",
-            formattedExpectedEnd,
-          )
-        : "";
   const currentValidationErrors = validate();
   const visibleDateError = getVisibleActivityDateError(
     {
@@ -661,16 +633,21 @@ export function PlannedActivityForm({
           </FormField>
 
           <FormField error={visibleFieldErrors.activity_type_id} gridArea="activity-type" id="activity_type_id" label={content["form1.field.activity_type"]} required>
-            <div className="past-input-with-tooltip">
-              <select aria-describedby={visibleFieldErrors.activity_type_id ? "activity_type_id-error" : "activity-type-help"} className="past-input" id="activity_type_id" onChange={(event) => { updateValue("activityTypeId", event.currentTarget.value); setActivityTooltipOpen(false); }} value={values.activityTypeId} required>
-                <option value="">{content["form1.select.placeholder"]}</option>
-                {activityTypes.map((activityType) => <option disabled={activityType.inactive && String(activityType.id) !== values.activityTypeId} key={activityType.id} value={activityType.id}>{activityType.name_th}</option>)}
-              </select>
-              <button aria-describedby={selectedActivityType?.description ? "activity-type-description" : "activity-type-help"} aria-expanded={activityTooltipOpen} aria-label={content["form1.field.activity_type"]} className={`past-tooltip-trigger${activityTooltipOpen ? " past-tooltip-open" : ""}`} disabled={!selectedActivityType?.description} onClick={() => setActivityTooltipOpen((isOpen) => !isOpen)} type="button">
-                <Info aria-hidden="true" size={16} />
-                {selectedActivityType?.description ? <span className="past-tooltip-bubble" id="activity-type-description" role="tooltip">{selectedActivityType.description}</span> : null}
-              </button>
-            </div>
+            <ActivityCategorySelector
+              describedBy={visibleFieldErrors.activity_type_id ? "activity_type_id-error" : "activity-type-help"}
+              id="activity_type_id"
+              infoLabel={content["form1.activity_type.info"]}
+              invalid={Boolean(visibleFieldErrors.activity_type_id)}
+              label={content["form1.field.activity_type"]}
+              name="activity_type_id"
+              onChange={(activityTypeId) => { updateValue("activityTypeId", activityTypeId); }}
+              options={activityTypes}
+              placeholder={content["form1.select.placeholder"]}
+              popoverCloseLabel={content["form1.activity_type.popover_close"]}
+              popoverTitle={content["form1.activity_type.popover_title"]}
+              required
+              value={values.activityTypeId}
+            />
             <p className="past-field-help" id="activity-type-help">{content["form1.help.activity_type"]}</p>
           </FormField>
 
@@ -690,13 +667,11 @@ export function PlannedActivityForm({
           </FormField>
 
           <FormField error={visibleFieldErrors.expected_start} gridArea="start-date" help={content["form1.help.date_range"]} id="expected_start" label={content["form2.field.expected_start"]} required>
-            <input aria-describedby={`${visibleFieldErrors.expected_start ? "expected_start-error" : "expected_start-help"}${expectedStartAssistance ? " expected_start-calendar-help" : ""}`} className="past-input" id="expected_start" max={quarterDateRange?.end} min={plannedStartMin} onChange={(event) => updateValue("expectedStart", event.currentTarget.value)} type="date" value={values.expectedStart} required />
-            {expectedStartAssistance ? <p className="past-field-help" id="expected_start-calendar-help">{expectedStartAssistance}</p> : null}
+            <ThaiDateField content={content} describedBy={visibleFieldErrors.expected_start ? "expected_start-error" : "expected_start-help"} id="expected_start" invalid={Boolean(visibleFieldErrors.expected_start)} max={quarterDateRange?.end} min={plannedStartMin} onChange={(iso) => updateValue("expectedStart", iso)} required value={values.expectedStart} />
           </FormField>
 
           <FormField error={visibleFieldErrors.expected_end} gridArea="end-date" help={content["form1.help.date_range"]} id="expected_end" label={content["form2.field.expected_end"]} required>
-            <input aria-describedby={`${visibleFieldErrors.expected_end ? "expected_end-error" : "expected_end-help"}${expectedEndAssistance ? " expected_end-calendar-help" : ""}`} className="past-input" id="expected_end" max={quarterDateRange?.end} min={expectedEndMin} onChange={(event) => updateValue("expectedEnd", event.currentTarget.value)} type="date" value={values.expectedEnd} required />
-            {expectedEndAssistance ? <p className="past-field-help" id="expected_end-calendar-help">{expectedEndAssistance}</p> : null}
+            <ThaiDateField content={content} describedBy={visibleFieldErrors.expected_end ? "expected_end-error" : "expected_end-help"} id="expected_end" invalid={Boolean(visibleFieldErrors.expected_end)} max={quarterDateRange?.end} min={expectedEndMin} onChange={(iso) => updateValue("expectedEnd", iso)} required value={values.expectedEnd} />
           </FormField>
 
           <FormField error={visibleFieldErrors.expected_participants} gridArea="participants" help={content["form2.help.expected_participants"]} id="expected_participants" label={content["form2.field.expected_participants"]} required>

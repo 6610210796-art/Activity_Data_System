@@ -29,6 +29,8 @@ const pageContentKeys = [
   "mine.create_planned",
   "mine.tab.past",
   "mine.tab.planned",
+  "mine.tab.past.label",
+  "mine.tab.planned.label",
   "mine.search.label",
   "mine.search.placeholder",
   "mine.filter.year",
