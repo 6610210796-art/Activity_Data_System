@@ -54,7 +54,7 @@ export default async function RegisterPage() {
     : backText;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-5 py-10">
+    <main className="login-page">
       <div className="login-wrap">
         <div className="login-heading">
           <div className="login-mark">
