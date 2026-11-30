@@ -275,15 +275,24 @@ export function buildAdminActivitiesQueries(
     Object.hasOwn(sortColumn, filters.sort) ? filters.sort : "date";
   const direction = filters.direction === "asc" ? "ASC" : "DESC";
   const orderSql = `ORDER BY ${sortColumn[sort]} ${direction}, start_date DESC, kind ASC, id DESC`;
-  const offset = (Math.max(1, filters.page) - 1) * ADMIN_ACTIVITIES_PAGE_SIZE;
+  // The database requires pagination values as literals, so derive safe integers here.
+  const requestedPage =
+    Number.isSafeInteger(filters.page) && filters.page > 0 ? filters.page : 1;
+  const requestedOffset =
+    (requestedPage - 1) * ADMIN_ACTIVITIES_PAGE_SIZE;
+  const safeOffset = Number.isSafeInteger(requestedOffset)
+    ? requestedOffset
+    : Number.MAX_SAFE_INTEGER;
+  const safePageSize = Math.max(1, Math.trunc(ADMIN_ACTIVITIES_PAGE_SIZE));
+  const safeExportLimit = Math.max(1, Math.trunc(ADMIN_ACTIVITIES_EXPORT_LIMIT));
 
   return {
     unionSql,
     values,
     countSql: `SELECT COUNT(*) AS total FROM (${unionSql}) AS activity_rows`,
-    pageSql: `SELECT * FROM (${unionSql}) AS activity_rows ${orderSql} LIMIT ? OFFSET ?`,
-    pageValues: [...values, ADMIN_ACTIVITIES_PAGE_SIZE, offset],
-    exportSql: `SELECT * FROM (${unionSql}) AS activity_rows ${orderSql} LIMIT ?`,
-    exportValues: [...values, ADMIN_ACTIVITIES_EXPORT_LIMIT],
+    pageSql: `SELECT * FROM (${unionSql}) AS activity_rows ${orderSql} LIMIT ${safePageSize} OFFSET ${safeOffset}`,
+    pageValues: values,
+    exportSql: `SELECT * FROM (${unionSql}) AS activity_rows ${orderSql} LIMIT ${safeExportLimit}`,
+    exportValues: values,
   };
 }

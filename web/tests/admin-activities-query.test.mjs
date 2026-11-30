@@ -24,8 +24,30 @@ test("combines past and planned tables and counts before pagination", () => {
   assert.match(queries.unionSql, /UNION ALL/);
   assert.match(queries.unionSql, /FROM planned_activities/);
   assert.match(queries.countSql, /SELECT COUNT\(\*\) AS total FROM \(/);
-  assert.match(queries.pageSql, /LIMIT \? OFFSET \?/);
+  assert.match(queries.pageSql, /LIMIT 20 OFFSET 0$/);
   assert.equal(ADMIN_ACTIVITIES_PAGE_SIZE, 20);
+});
+
+test("pagination and export limits are safe literals while filters stay parameterized", () => {
+  const filters = {
+    ...parseAdminActivitiesFilters(new URLSearchParams({ fy: "2569" }), options),
+    page: 3,
+  };
+  const queries = buildAdminActivitiesQueries(filters);
+
+  assert.match(queries.pageSql, /a\.fiscal_year = \?/);
+  assert.match(queries.pageSql, /LIMIT 20 OFFSET 40$/);
+  assert.deepEqual(queries.pageValues, queries.values);
+  assert.match(queries.exportSql, /LIMIT 10000$/);
+  assert.deepEqual(queries.exportValues, queries.values);
+
+  const largePage = buildAdminActivitiesQueries({
+    ...filters,
+    page: Number.MAX_SAFE_INTEGER,
+  });
+  const offset = largePage.pageSql.match(/LIMIT 20 OFFSET (\d+)$/)?.[1];
+  assert.ok(offset);
+  assert.ok(Number.isSafeInteger(Number(offset)));
 });
 
 test("UNION status and result text use the schema collation", () => {
