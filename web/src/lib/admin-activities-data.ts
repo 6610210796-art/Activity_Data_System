@@ -48,6 +48,7 @@ interface ActivityDbRow extends RowDataPacket {
   created_by: string;
   creator_name: string | null;
   created_at: string;
+  image_id: number | string | null;
   co_organizers: string | null;
 }
 
@@ -81,6 +82,7 @@ export interface AdminActivity {
   createdBy: string;
   creatorName: string | null;
   createdAt: string;
+  imageId: string | null;
   coOrganizers: string[];
 }
 
@@ -136,6 +138,7 @@ function mapActivity(row: ActivityDbRow, inactiveSuffix = ""): AdminActivity {
     createdBy: row.created_by,
     creatorName: row.creator_name,
     createdAt: row.created_at,
+    imageId: row.image_id === null ? null : String(row.image_id),
     coOrganizers: row.co_organizers
       ? row.co_organizers.split(", ").filter(Boolean)
       : [],

@@ -402,12 +402,14 @@ export function MineActivities({
                     <tr key={item.id}>
                       <td data-label={content["mine.column.title"]}>
                         <div className="mine-title-cell">
-                          {filters.type === "past" && item.image_id ? (
+                          {item.image_id ? (
                             <Image
                               alt=""
                               className="mine-thumbnail"
                               height={54}
-                              src={`/api/activities/past/images/${item.image_id}${mode === "archive" ? "?scope=archive" : ""}`}
+                              src={filters.type === "past"
+                                ? `/api/activities/past/images/${item.image_id}${mode === "archive" ? "?scope=archive" : ""}`
+                                : `/api/activities/planned/banner/${item.image_id}${mode === "archive" ? "?scope=archive" : ""}`}
                               unoptimized
                               width={72}
                             />

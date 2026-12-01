@@ -10,7 +10,13 @@ import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
 import { changeActivityArchiveState } from "@/lib/activity-archive";
 import { isOptionSelectable } from "@/lib/option-queries";
-import { deleteUpload, writeUpload } from "@/lib/upload-storage";
+import {
+  MAX_ACTIVITY_IMAGE_COUNT,
+  MAX_ACTIVITY_IMAGE_FILE_BYTES,
+  MAX_ACTIVITY_IMAGE_REQUEST_BYTES,
+  MAX_ACTIVITY_IMAGE_TOTAL_BYTES,
+} from "@/lib/image-upload-policy";
+import { logSafeServerError } from "@/lib/safe-error-log";
 
 export const runtime = "nodejs";
 
@@ -46,10 +52,10 @@ interface ImageRow extends RowDataPacket {
 interface UploadedImage {
   buffer: Buffer;
   filePath: string;
+  mimeType: "image/jpeg" | "image/png";
 }
 
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const MAX_REQUEST_SIZE = 5 * MAX_IMAGE_SIZE + 256 * 1024;
+const MAX_REQUEST_SIZE = MAX_ACTIVITY_IMAGE_REQUEST_BYTES;
 
 function dateValue(value: Date | string): string {
   if (typeof value === "string") return value.slice(0, 10);
@@ -173,13 +179,20 @@ function imageIdArray(value: string): string[] | null {
 
 async function validateNewImages(formData: FormData) {
   const entries = formData.getAll("images");
-  if (entries.length > 5) return { errorKey: "err.image.max", images: [] as UploadedImage[] };
+  if (entries.length > MAX_ACTIVITY_IMAGE_COUNT) {
+    return { errorKey: "err.image.max", images: [] as UploadedImage[] };
+  }
   const images: UploadedImage[] = [];
+  let totalBytes = 0;
   for (const entry of entries) {
     if (typeof entry === "string" || entry.size === 0) {
       return { errorKey: "err.image.content", images: [] as UploadedImage[] };
     }
-    if (entry.size > MAX_IMAGE_SIZE) {
+    if (entry.size > MAX_ACTIVITY_IMAGE_FILE_BYTES) {
+      return { errorKey: "err.image.size", images: [] as UploadedImage[] };
+    }
+    totalBytes += entry.size;
+    if (totalBytes > MAX_ACTIVITY_IMAGE_TOTAL_BYTES) {
       return { errorKey: "err.image.size", images: [] as UploadedImage[] };
     }
     const buffer = Buffer.from(await entry.arrayBuffer());
@@ -190,32 +203,9 @@ async function validateNewImages(formData: FormData) {
     if (detected.mime !== "image/jpeg" && detected.mime !== "image/png") {
       return { errorKey: "err.image.type", images: [] as UploadedImage[] };
     }
-    images.push({
-      buffer,
-      filePath: `storage/uploads/${randomUUID()}.${detected.mime === "image/jpeg" ? "jpg" : "png"}`,
-    });
+    images.push({ buffer, filePath: `db:${randomUUID()}`, mimeType: detected.mime });
   }
   return { errorKey: null, images };
-}
-
-async function cleanupUploaded(filePaths: readonly string[]) {
-  await Promise.all(filePaths.map(async (filePath) => {
-    try {
-      await deleteUpload(filePath);
-    } catch (error) {
-      console.error("Could not remove a newly uploaded past activity image", error);
-    }
-  }));
-}
-
-async function removeReplacedFiles(filePaths: readonly string[]) {
-  await Promise.all(filePaths.map(async (filePath) => {
-    try {
-      await deleteUpload(filePath);
-    } catch (error) {
-      console.error("Could not remove a replaced past activity image", error);
-    }
-  }));
 }
 
 export async function PATCH(
@@ -233,10 +223,10 @@ export async function PATCH(
 
   let connection: PoolConnection | undefined;
   let transactionStarted = false;
-  const writtenFiles: string[] = [];
-  let removedPathsAfterCommit: string[] = [];
+  let step = "parse-form-data";
   try {
     const formData = await request.formData();
+    step = "validate-form";
     const fiscalYear = integer(getString(formData, "fiscal_year"));
     const quarterNo = integer(getString(formData, "quarter_no"));
     const title = getString(formData, "title");
@@ -356,12 +346,17 @@ export async function PATCH(
       if (!plans.length) return NextResponse.json({ errorKey: "err.planned.invalid", field: "planned_id" }, { status: 400 });
     }
 
+    step = "validate-images";
     const imageResult = await validateNewImages(formData);
     if (imageResult.errorKey) {
-      return NextResponse.json({ errorKey: imageResult.errorKey, field: "images" }, { status: 400 });
+      return NextResponse.json(
+        { errorKey: imageResult.errorKey, field: "images" },
+        { status: imageResult.errorKey === "err.image.size" ? 413 : 400 },
+      );
     }
 
     connection = await db.getConnection();
+    step = "begin-transaction";
     await connection.beginTransaction();
     transactionStarted = true;
     const [existingRows] = await connection.execute<ActivityRow[]>(
@@ -389,6 +384,7 @@ export async function PATCH(
       return NextResponse.json({ errorKey: key, field: "images" }, { status: 400 });
     }
 
+    step = "validate-linked-plan";
     if (plannedId) {
       const [plans] = await connection.execute<RowDataPacket[]>(
         `SELECT id FROM planned_activities
@@ -403,11 +399,7 @@ export async function PATCH(
       }
     }
 
-    for (const image of imageResult.images) {
-      writtenFiles.push(image.filePath);
-      await writeUpload(image.filePath, image.buffer);
-    }
-
+    step = "update-past-activity";
     await connection.execute(
       `UPDATE past_activities SET planned_id = ?, fiscal_year = ?, quarter_no = ?,
         title = ?, main_department = ?, activity_type_id = ?, participant_type_id = ?,
@@ -430,16 +422,6 @@ export async function PATCH(
       );
     }
 
-    const kept = currentImages.filter((image) => keepImageIds.includes(String(image.id)));
-    removedPathsAfterCommit = currentImages
-      .filter((image) => !keepImageIds.includes(String(image.id)))
-      .map((image) => image.file_path);
-    for (const [index, image] of kept.entries()) {
-      await connection.execute(
-        "UPDATE past_activity_images SET sort_no = ? WHERE id = ? AND past_id = ?",
-        [index + 1, image.id, id],
-      );
-    }
     for (const image of currentImages) {
       if (!keepImageIds.includes(String(image.id))) {
         await connection.execute(
@@ -448,27 +430,37 @@ export async function PATCH(
         );
       }
     }
-    for (const [index, image] of imageResult.images.entries()) {
+
+    const kept = currentImages.filter((image) => keepImageIds.includes(String(image.id)));
+    for (const [index, image] of kept.entries()) {
       await connection.execute(
-        "INSERT INTO past_activity_images (past_id, file_path, sort_no) VALUES (?, ?, ?)",
-        [id, image.filePath, kept.length + index + 1],
+        "UPDATE past_activity_images SET sort_no = ? WHERE id = ? AND past_id = ?",
+        [index + 1, image.id, id],
+      );
+    }
+    for (const [index, image] of imageResult.images.entries()) {
+      step = "insert-past-images";
+      await connection.execute(
+        `INSERT INTO past_activity_images
+           (past_id, file_path, image_data, mime_type, sort_no)
+         VALUES (?, ?, ?, ?, ?)`,
+        [id, image.filePath, image.buffer, image.mimeType, kept.length + index + 1],
       );
     }
 
+    step = "commit";
     await connection.commit();
     transactionStarted = false;
-    await removeReplacedFiles(removedPathsAfterCommit);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (connection && transactionStarted) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Could not roll back past activity edit", rollbackError);
+        logSafeServerError("Could not roll back past activity edit", rollbackError, "rollback");
       }
     }
-    await cleanupUploaded(writtenFiles);
-    console.error("Could not update past activity", error);
+    logSafeServerError("Could not update past activity", error, step);
     return NextResponse.json({ errorKey: "err.save" }, { status: 500 });
   } finally {
     connection?.release();

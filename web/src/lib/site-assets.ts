@@ -1,24 +1,17 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { access, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { RowDataPacket } from "mysql2";
 import type { PoolConnection } from "mysql2/promise";
 import { CONTENT_FALLBACKS } from "@/lib/content";
 import { getDb } from "@/lib/db";
 import {
-  deleteUpload,
-  hasUpload,
-  readUpload,
-  writeUpload,
-} from "@/lib/upload-storage";
-import {
   SITE_ASSET_REGISTRY,
+  buildAssetVersion,
+  isDatabaseAssetPath,
   mimeTypeForExtension,
-  parseStoredAssetPath,
-  resolveAssetSource,
-  storedAssetPath,
   validateLogoUpload,
   type LogoValidationError,
   type SiteAssetKey,
@@ -32,6 +25,9 @@ interface AssetRow extends RowDataPacket {
   alt_text: string | null;
   uploaded_by: string | null;
   created_at: Date | string;
+  has_file_data?: number;
+  file_data?: Buffer | null;
+  mime_type?: string | null;
 }
 
 export interface SiteAssetView {
@@ -80,30 +76,6 @@ function absolutePublicPath(stored: string): string | null {
   return null;
 }
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function assetFileExists(stored: string): Promise<boolean> {
-  if (parseStoredAssetPath(stored)) return hasUpload(stored);
-  const filePath = absolutePublicPath(stored);
-  return filePath ? fileExists(filePath) : false;
-}
-
-async function removeStoredUpload(storedPath: string): Promise<boolean> {
-  try {
-    return await deleteUpload(storedPath);
-  } catch (error) {
-    console.error("Could not remove a stored site asset", error);
-    return false;
-  }
-}
-
 async function writeAssetAudit(
   connection: PoolConnection,
   actorId: string,
@@ -123,37 +95,28 @@ export async function getSiteAssetView(
 ): Promise<SiteAssetView> {
   const definition = SITE_ASSET_REGISTRY[key];
   const [rows] = await getDb().execute<AssetRow[]>(
-    `SELECT id, asset_key, label_th, file_path, alt_text, uploaded_by, created_at
+    `SELECT id, asset_key, label_th, file_path, alt_text, uploaded_by, created_at,
+            (file_data IS NOT NULL) AS has_file_data
        FROM site_assets
       WHERE asset_key = ? LIMIT 1`,
     [key],
   );
   const row = rows[0] ?? null;
-  const safeRow = row && parseStoredAssetPath(row.file_path) ? row : null;
-  const exists = await assetFileExists(
-    safeRow?.file_path ?? definition.fallbackSrc,
-  );
-  const resolved = resolveAssetSource(
-    safeRow
-      ? {
-          file_path: safeRow.file_path,
-          alt_text: safeRow.alt_text,
-          created_at: safeRow.created_at,
-        }
-      : null,
-    exists,
-    {
-      src: definition.fallbackSrc,
-      alt: fallbackText ?? fallbackAltText(key),
-    },
-  );
+  const safeRow =
+    row &&
+    Number(row.has_file_data) === 1 &&
+    isDatabaseAssetPath(row.file_path)
+      ? row
+      : null;
+  const fallbackSrc = definition.fallbackSrc;
+  const version = buildAssetVersion(safeRow, fallbackSrc);
 
   return {
     key,
-    src: `${definition.publicRoute}?v=${encodeURIComponent(resolved.version)}`,
-    alt: resolved.alt,
-    version: resolved.version,
-    isFallback: resolved.isFallback,
+    src: `${definition.publicRoute}?v=${encodeURIComponent(version)}`,
+    alt: safeRow?.alt_text ?? fallbackText ?? fallbackAltText(key),
+    version,
+    isFallback: !safeRow,
     updatedAt: safeRow ? timestamp(safeRow.created_at) : null,
   };
 }
@@ -170,48 +133,48 @@ export async function getSiteAssetFile(
 ): Promise<SiteAssetFile | null> {
   const definition = SITE_ASSET_REGISTRY[key];
   const [rows] = await getDb().execute<AssetRow[]>(
-    `SELECT id, asset_key, label_th, file_path, alt_text, uploaded_by, created_at
+    `SELECT id, asset_key, label_th, file_path, alt_text, uploaded_by, created_at,
+            file_data, mime_type
        FROM site_assets
       WHERE asset_key = ? LIMIT 1`,
     [key],
   );
   const row = rows[0] ?? null;
-  const safeRow = row && parseStoredAssetPath(row.file_path) ? row : null;
-  const exists = await assetFileExists(
-    safeRow?.file_path ?? definition.fallbackSrc,
-  );
-  const resolved = resolveAssetSource(
-    safeRow
-      ? {
-          file_path: safeRow.file_path,
-          alt_text: safeRow.alt_text,
-          created_at: safeRow.created_at,
-        }
-      : null,
-    exists,
-    { src: definition.fallbackSrc, alt: fallbackAltText(key) },
-  );
-  const storedPath = parseStoredAssetPath(resolved.path);
-  let bytes: Uint8Array;
-  if (storedPath) {
-    const storedBytes = await readUpload(resolved.path);
-    if (!storedBytes) return null;
-    bytes = storedBytes;
-  } else {
-    const publicPath = absolutePublicPath(resolved.path);
-    if (!publicPath || !(await fileExists(publicPath))) return null;
-    bytes = new Uint8Array(await readFile(publicPath));
+  if (
+    row?.file_data &&
+    isDatabaseAssetPath(row.file_path) &&
+    ["image/png", "image/jpeg", "image/webp"].includes(row.mime_type ?? "")
+  ) {
+    return {
+      bytes: new Uint8Array(row.file_data),
+      mimeType: row.mime_type as string,
+      version: buildAssetVersion(row, definition.fallbackSrc),
+      cacheControl: "public, max-age=3600",
+    };
   }
-  const extension = resolved.isFallback ? "png" : storedPath?.extension;
-  if (!extension) return null;
+
+  const publicPath = absolutePublicPath(definition.fallbackSrc);
+  if (!publicPath) return null;
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await readFile(publicPath));
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return null;
+    }
+    throw error;
+  }
 
   return {
     bytes,
-    mimeType: mimeTypeForExtension(extension),
-    version: resolved.version,
-    cacheControl: resolved.isFallback
-      ? "public, max-age=3600"
-      : "public, max-age=31536000, immutable",
+    mimeType: mimeTypeForExtension("png"),
+    version: buildAssetVersion(null, definition.fallbackSrc),
+    cacheControl: "public, max-age=3600",
   };
 }
 
@@ -227,25 +190,20 @@ export async function saveSiteLogo(
   if (!validation.ok) return validation;
 
   const definition = SITE_ASSET_REGISTRY.logo;
-  const fileName = `${randomUUID()}.${validation.extension}`;
-  const newStoredPath = storedAssetPath(definition.storageDirectory, fileName);
-  await writeUpload(newStoredPath, input.bytes);
+  const newStoredPath = `db:${randomUUID()}`;
 
-  let previousPath: string | null = null;
   let connection: PoolConnection | undefined;
   try {
     connection = await getDb().getConnection();
     await connection.beginTransaction();
-    const [previousRows] = await connection.execute<AssetRow[]>(
-      "SELECT file_path FROM site_assets WHERE asset_key = ? LIMIT 1 FOR UPDATE",
-      ["logo"],
-    );
-    previousPath = previousRows[0]?.file_path ?? null;
     await connection.execute(
-      `INSERT INTO site_assets (asset_key, label_th, file_path, alt_text, uploaded_by, created_at)
-       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      `INSERT INTO site_assets
+         (asset_key, label_th, file_path, file_data, mime_type, alt_text, uploaded_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
        ON DUPLICATE KEY UPDATE
          file_path = VALUES(file_path),
+         file_data = VALUES(file_data),
+         mime_type = VALUES(mime_type),
          alt_text = VALUES(alt_text),
          uploaded_by = VALUES(uploaded_by),
          created_at = VALUES(created_at)`,
@@ -253,6 +211,8 @@ export async function saveSiteLogo(
         "logo",
         definition.labelTh,
         newStoredPath,
+        Buffer.from(input.bytes),
+        mimeTypeForExtension(validation.extension),
         validation.altText,
         input.actorId,
       ],
@@ -261,25 +221,15 @@ export async function saveSiteLogo(
     await connection.commit();
   } catch (error) {
     if (connection) await connection.rollback();
-    await removeStoredUpload(newStoredPath);
     throw error;
   } finally {
     connection?.release();
   }
 
-  let warning = false;
-  if (
-    previousPath &&
-    previousPath !== newStoredPath &&
-    parseStoredAssetPath(previousPath)
-  ) {
-    warning = !(await removeStoredUpload(previousPath));
-  }
-
   return {
     ok: true,
     view: await getSiteAssetView("logo"),
-    warning,
+    warning: false,
   };
 }
 
@@ -287,15 +237,9 @@ export async function resetSiteLogo(
   actorId: string,
   ipAddress: string | null,
 ): Promise<ResetSiteLogoResult> {
-  let previousPath: string | null = null;
   const connection = await getDb().getConnection();
   try {
     await connection.beginTransaction();
-    const [previousRows] = await connection.execute<AssetRow[]>(
-      "SELECT file_path FROM site_assets WHERE asset_key = ? LIMIT 1 FOR UPDATE",
-      ["logo"],
-    );
-    previousPath = previousRows[0]?.file_path ?? null;
     await connection.execute("DELETE FROM site_assets WHERE asset_key = ?", ["logo"]);
     await writeAssetAudit(connection, actorId, "content.logo_reset", ipAddress);
     await connection.commit();
@@ -306,14 +250,9 @@ export async function resetSiteLogo(
     connection.release();
   }
 
-  let warning = false;
-  if (previousPath && parseStoredAssetPath(previousPath)) {
-    warning = !(await removeStoredUpload(previousPath));
-  }
-
   return {
     ok: true,
     view: await getSiteAssetView("logo"),
-    warning,
+    warning: false,
   };
 }

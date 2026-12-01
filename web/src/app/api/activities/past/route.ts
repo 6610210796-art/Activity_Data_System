@@ -9,13 +9,17 @@ import type {
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
-import { deleteUpload, writeUpload } from "@/lib/upload-storage";
+import {
+  MAX_ACTIVITY_IMAGE_COUNT,
+  MAX_ACTIVITY_IMAGE_FILE_BYTES,
+  MAX_ACTIVITY_IMAGE_REQUEST_BYTES,
+  MAX_ACTIVITY_IMAGE_TOTAL_BYTES,
+} from "@/lib/image-upload-policy";
+import { logSafeServerError } from "@/lib/safe-error-log";
 
 export const runtime = "nodejs";
 
-const MAX_IMAGE_COUNT = 5;
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const MAX_REQUEST_SIZE = MAX_IMAGE_COUNT * MAX_IMAGE_SIZE + 256 * 1024;
+const MAX_REQUEST_SIZE = MAX_ACTIVITY_IMAGE_REQUEST_BYTES;
 
 interface CodeRow extends RowDataPacket {
   code: string;
@@ -47,6 +51,7 @@ interface PastActivityForm {
 interface ValidatedImage {
   buffer: Buffer;
   filePath: string;
+  mimeType: "image/jpeg" | "image/png";
 }
 
 function errorResponse(
@@ -251,16 +256,21 @@ async function validateImages(formData: FormData) {
   if (entries.length === 0) {
     return { errorKey: "err.image.required", images: [] as ValidatedImage[] };
   }
-  if (entries.length > MAX_IMAGE_COUNT) {
+  if (entries.length > MAX_ACTIVITY_IMAGE_COUNT) {
     return { errorKey: "err.image.max", images: [] as ValidatedImage[] };
   }
 
   const images: ValidatedImage[] = [];
+  let totalBytes = 0;
   for (const entry of entries) {
     if (typeof entry === "string" || entry.size === 0) {
       return { errorKey: "err.image.content", images: [] as ValidatedImage[] };
     }
-    if (entry.size > MAX_IMAGE_SIZE) {
+    if (entry.size > MAX_ACTIVITY_IMAGE_FILE_BYTES) {
+      return { errorKey: "err.image.size", images: [] as ValidatedImage[] };
+    }
+    totalBytes += entry.size;
+    if (totalBytes > MAX_ACTIVITY_IMAGE_TOTAL_BYTES) {
       return { errorKey: "err.image.size", images: [] as ValidatedImage[] };
     }
 
@@ -273,25 +283,13 @@ async function validateImages(formData: FormData) {
       return { errorKey: "err.image.type", images: [] as ValidatedImage[] };
     }
 
-    const extension = detectedType.mime === "image/jpeg" ? "jpg" : "png";
     images.push({
       buffer,
-      filePath: `storage/uploads/${randomUUID()}.${extension}`,
+      filePath: `db:${randomUUID()}`,
+      mimeType: detectedType.mime,
     });
   }
   return { errorKey: null, images };
-}
-
-async function cleanupFiles(filePaths: readonly string[]) {
-  await Promise.all(
-    filePaths.map(async (filePath) => {
-      try {
-        await deleteUpload(filePath);
-      } catch (error) {
-        console.error("Could not remove an uploaded activity image", error);
-      }
-    }),
-  );
 }
 
 export async function POST(request: NextRequest) {
@@ -307,10 +305,11 @@ export async function POST(request: NextRequest) {
 
   let connection: PoolConnection | undefined;
   let transactionStarted = false;
-  const writtenFiles: string[] = [];
+  let step = "parse-form-data";
 
   try {
     const formData = await request.formData();
+    step = "validate-form";
     const parsed = parseForm(formData);
     if ("errorKey" in parsed) {
       return errorResponse(parsed.errorKey, parsed.field);
@@ -342,6 +341,7 @@ export async function POST(request: NextRequest) {
       return errorResponse("err.department.invalid", "main_department", 403);
     }
 
+    step = "validate-references";
     const db = getDb();
     const [
       [departmentRows],
@@ -414,20 +414,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    step = "validate-images";
     const imageResult = await validateImages(formData);
     if (imageResult.errorKey) {
-      return errorResponse(imageResult.errorKey, "images");
-    }
-
-    for (const image of imageResult.images) {
-      writtenFiles.push(image.filePath);
-      await writeUpload(image.filePath, image.buffer);
+      return errorResponse(
+        imageResult.errorKey,
+        "images",
+        imageResult.errorKey === "err.image.size" ? 413 : 400,
+      );
     }
 
     connection = await db.getConnection();
+    step = "begin-transaction";
     await connection.beginTransaction();
     transactionStarted = true;
 
+    step = "insert-past-activity";
     const [insertResult] = await connection.execute<ResultSetHeader>(
       `INSERT INTO past_activities (
          planned_id,
@@ -469,6 +471,7 @@ export async function POST(request: NextRequest) {
     const pastId = insertResult.insertId;
 
     if (form.coOrganizers.length > 0) {
+      step = "insert-past-co-organizers";
       const values = form.coOrganizers.flatMap((departmentCode) => [
         pastId,
         departmentCode,
@@ -480,17 +483,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    step = "insert-past-images";
     const imageValues = imageResult.images.flatMap((image, index) => [
       pastId,
       image.filePath,
+      image.buffer,
+      image.mimeType,
       index + 1,
     ]);
-    const imagePlaceholders = imageResult.images.map(() => "(?, ?, ?)").join(", ");
+    const imagePlaceholders = imageResult.images.map(() => "(?, ?, ?, ?, ?)").join(", ");
     await connection.execute(
-      `INSERT INTO past_activity_images (past_id, file_path, sort_no) VALUES ${imagePlaceholders}`,
+      `INSERT INTO past_activity_images (past_id, file_path, image_data, mime_type, sort_no)
+       VALUES ${imagePlaceholders}`,
       imageValues,
     );
 
+    step = "commit";
     await connection.commit();
     transactionStarted = false;
     return NextResponse.json({ ok: true }, { status: 201 });
@@ -499,11 +507,10 @@ export async function POST(request: NextRequest) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Could not roll back past activity transaction", rollbackError);
+        logSafeServerError("Could not roll back past activity transaction", rollbackError, "rollback");
       }
     }
-    await cleanupFiles(writtenFiles);
-    console.error("Could not save past activity", error);
+    logSafeServerError("Could not save past activity", error, step);
     return errorResponse("err.save", undefined, 500);
   } finally {
     connection?.release();

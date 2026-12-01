@@ -241,12 +241,22 @@ export function parseStoredAssetPath(value: string): StoredAssetPath | null {
   };
 }
 
+export function isDatabaseAssetPath(value: string): boolean {
+  return /^db:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+    value,
+  );
+}
+
 export function resolveAssetSource(
   row: SiteAssetRowLike | null,
   fileExists: boolean,
   fallback: { src: string; alt: string },
 ): ResolvedSiteAsset {
-  const safeRow = row && parseStoredAssetPath(row.file_path) ? row : null;
+  const safeRow =
+    row &&
+    (parseStoredAssetPath(row.file_path) || isDatabaseAssetPath(row.file_path))
+      ? row
+      : null;
   const useFallback = !safeRow || !fileExists;
   return {
     path: useFallback ? fallback.src : safeRow.file_path,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import {
   Download,
   Search,
@@ -372,10 +373,26 @@ export function AdminActivities({
                   return (
                     <tr key={`${item.kind}-${item.id}`}>
                       <td data-label={content["all.column.activity"]}>
-                        <strong className="all-title">{item.title}</strong>
-                        <span className="all-participant-name">
-                          {item.participantTypeName}
-                        </span>
+                        <div className="mine-title-cell">
+                          {item.imageId ? (
+                            <Image
+                              alt=""
+                              className="mine-thumbnail"
+                              height={54}
+                              src={item.kind === "past"
+                                ? `/api/activities/past/images/${item.imageId}`
+                                : `/api/activities/planned/banner/${item.imageId}`}
+                              unoptimized
+                              width={72}
+                            />
+                          ) : null}
+                          <div>
+                            <strong className="all-title">{item.title}</strong>
+                            <span className="all-participant-name">
+                              {item.participantTypeName}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td data-label={content["all.column.department"]}>
                         <strong className="all-department-code">

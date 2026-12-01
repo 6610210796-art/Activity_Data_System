@@ -19,7 +19,9 @@ const page = await readFile(resolve(root, "../src/app/admin/content/page.tsx"), 
 const ui = await readFile(resolve(root, "../src/components/admin-content.tsx"), "utf8");
 const content = await readFile(resolve(root, "../src/lib/content.ts"), "utf8");
 const seed = await readFile(resolve(root, "../scripts/seed-site-content.mjs"), "utf8");
-const schema = await readFile(resolve(root, "../../design/schema_cms_mariadb.sql"), "utf8");
+const dateUpdate = await readFile(resolve(root, "../scripts/update-date-content.sql"), "utf8");
+const categoryUpdate = await readFile(resolve(root, "../scripts/update-activity-category-content.sql"), "utf8");
+const schema = await readFile(resolve(root, "../design/schema_cms_mariadb.sql"), "utf8");
 const auth = await readFile(resolve(root, "../src/lib/auth.ts"), "utf8");
 
 test("only admins can enter page and each content API checks fresh authentication", () => {
@@ -71,12 +73,27 @@ test("history restore creates a normal new content update and never edits old hi
   assert.match(schema, /CREATE TRIGGER trg_site_content_au AFTER UPDATE ON site_content/);
 });
 
-test("one content audit row records changed keys only, while the database trigger stores value history", () => {
+test("the shared updater mirrors trigger history and keeps one audit row for changed keys", () => {
   assert.match(service, /VALUES \(\?, 'content\.update', 'site_content', \?, \?\)/);
   assert.match(service, /JSON\.stringify\(\{ keys \}\)/);
   assert.match(service, /await writeContentAudit\(connection, actorId, changedKeys, ipAddress\)/);
-  assert.match(service, /INSERT IGNORE INTO site_content/);
+  assert.match(service, /export async function updateSiteContentWithHistory/);
+  assert.match(service, /SELECT content_value FROM site_content WHERE id = \? FOR UPDATE/);
+  assert.match(service, /const changed = oldValue !== newValue/);
+  assert.match(service, /INSERT INTO content_history/);
+  assert.match(service, /updateSiteContentWithHistory\(\s*connection,\s*history\.content_id/);
   assert.match(schema, /INSERT INTO content_history \(content_id, old_value, new_value, changed_by\)/);
+});
+
+test("manual content updates preserve trigger history semantics and seeding does not update rows", () => {
+  for (const script of [dateUpdate, categoryUpdate]) {
+    assert.match(script, /START TRANSACTION/);
+    assert.match(script, /INSERT INTO content_history/);
+    assert.match(script, /NOT\s*\(\s*content_value <=>/);
+    assert.match(script, /COMMIT/);
+  }
+  assert.match(seed, /INSERT IGNORE INTO site_content/);
+  assert.doesNotMatch(seed, /UPDATE\s+site_content/i);
 });
 
 test("content route refreshes cached pages after changes and the admin UI has the requested tabs and history filters", () => {

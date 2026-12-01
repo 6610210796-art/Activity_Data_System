@@ -216,6 +216,8 @@ function buildSelect(
          a.created_by,
          creator.full_name AS creator_name,
          DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         (SELECT pai.id FROM past_activity_images pai
+          WHERE pai.past_id = a.id ORDER BY pai.sort_no, pai.id LIMIT 1) AS image_id,
          (SELECT GROUP_CONCAT(co.department_code ORDER BY co.department_code SEPARATOR ', ')
           FROM past_co_organizers co WHERE co.past_id = a.id) AS co_organizers
        FROM past_activities a
@@ -245,6 +247,7 @@ function buildSelect(
          a.created_by,
          creator.full_name AS creator_name,
          DATE_FORMAT(a.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         CASE WHEN a.banner_path IS NOT NULL THEN a.id ELSE NULL END AS image_id,
          (SELECT GROUP_CONCAT(co.department_code ORDER BY co.department_code SEPARATOR ', ')
           FROM planned_co_organizers co WHERE co.planned_id = a.id) AS co_organizers
        FROM planned_activities a

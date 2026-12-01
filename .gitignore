@@ -2,6 +2,6 @@
 **/.next/
 **/.env.local
 **/.env.*.local
-web/storage/uploads/
+web/storage/
 *.tsbuildinfo
 

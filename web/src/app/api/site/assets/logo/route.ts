@@ -18,6 +18,6 @@ export async function GET() {
     });
   } catch (error) {
     logSafeServerError("Public logo read failed", error);
-    return new NextResponse(null, { status: 404 });
+    return new NextResponse(null, { status: 500 });
   }
 }

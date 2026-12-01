@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { ActivityCategorySelector } from "@/components/activity-category-selector";
 import { ActivityFormHeader } from "@/components/activity-form-header";
 import { ThaiDateField } from "@/components/thai-date-field";
+import { compressActivityImage } from "@/lib/image-compression";
 import {
   getInitialMainDepartment,
   handleMainDepartmentChange,
@@ -29,6 +30,7 @@ import {
   getVisibleActivityDateError,
   validateActivityDates,
 } from "@/lib/activity-date-validation";
+import { MAX_ACTIVITY_IMAGE_FILE_BYTES } from "@/lib/image-upload-policy";
 
 interface PlannedActivityFormProps {
   content: SiteContent;
@@ -209,6 +211,7 @@ export function PlannedActivityForm({
   const router = useRouter();
   const bannerInput = useRef<HTMLInputElement>(null);
   const bannerPreviewUrl = useRef<string | null>(null);
+  const bannerCompressionInProgress = useRef(false);
   const [values, setValues] = useState<FormValues>({
     fiscalYear: String(initialData?.fiscal_year ?? initialFiscalYear),
     quarterNo: String(initialData?.quarter_no ?? initialQuarterNo),
@@ -237,6 +240,7 @@ export function PlannedActivityForm({
   >({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [compressingBanner, setCompressingBanner] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
@@ -280,13 +284,13 @@ export function PlannedActivityForm({
     }));
   }
 
-  function setBannerFile(file: File | null) {
+  async function setBannerFile(file: File | null) {
     setFieldErrors((current) => {
       const next = { ...current };
       delete next.banner;
       return next;
     });
-    if (!file) return;
+    if (!file || bannerCompressionInProgress.current) return;
     if (file.type !== "image/jpeg" && file.type !== "image/png") {
       setFieldErrors((current) => ({
         ...current,
@@ -294,24 +298,36 @@ export function PlannedActivityForm({
       }));
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    bannerCompressionInProgress.current = true;
+    setCompressingBanner(true);
+    try {
+      const compressed = await compressActivityImage(
+        file,
+        MAX_ACTIVITY_IMAGE_FILE_BYTES,
+      );
+      if (bannerPreviewUrl.current) {
+        URL.revokeObjectURL(bannerPreviewUrl.current);
+      }
+      const previewUrl = URL.createObjectURL(compressed);
+      bannerPreviewUrl.current = previewUrl;
+      setBanner(compressed);
+      setBannerPreview(previewUrl);
+      setBannerRemoved(false);
+    } catch (error) {
       setFieldErrors((current) => ({
         ...current,
-        banner: content["err.image.size"],
+        banner: error instanceof RangeError
+          ? content["err.image.size"]
+          : content["err.image.content"],
       }));
-      return;
+    } finally {
+      bannerCompressionInProgress.current = false;
+      setCompressingBanner(false);
     }
-    if (bannerPreviewUrl.current) {
-      URL.revokeObjectURL(bannerPreviewUrl.current);
-    }
-    const previewUrl = URL.createObjectURL(file);
-    bannerPreviewUrl.current = previewUrl;
-    setBanner(file);
-    setBannerPreview(previewUrl);
-    setBannerRemoved(false);
   }
 
   function removeBanner() {
+    if (bannerCompressionInProgress.current) return;
     if (bannerPreviewUrl.current) {
       URL.revokeObjectURL(bannerPreviewUrl.current);
       bannerPreviewUrl.current = null;
@@ -392,7 +408,7 @@ export function PlannedActivityForm({
       (banner.type !== "image/jpeg" && banner.type !== "image/png")
     ) {
       errors.banner = content["err.image.type"];
-    } else if (banner && banner.size > 5 * 1024 * 1024) {
+    } else if (banner && banner.size > MAX_ACTIVITY_IMAGE_FILE_BYTES) {
       errors.banner = content["err.image.size"];
     }
     return errors;
@@ -400,6 +416,7 @@ export function PlannedActivityForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (compressingBanner || saving) return;
     setSubmitError("");
     const errors = validate();
     setFieldErrors(withoutDateErrors(errors));
@@ -688,19 +705,19 @@ export function PlannedActivityForm({
         </div>
 
         <FormField error={visibleFieldErrors.banner} id="banner" label={content["form2.field.banner"]}>
-          <div className={`past-banner-dropzone${dragActive ? " past-upload-drag-active" : ""}`} onDragEnter={(event) => { event.preventDefault(); setDragActive(true); }} onDragLeave={() => setDragActive(false)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setDragActive(false); setBannerFile(event.dataTransfer.files.item(0)); }}>
+          <div className={`past-banner-dropzone${dragActive ? " past-upload-drag-active" : ""}`} onDragEnter={(event) => { event.preventDefault(); if (!compressingBanner) setDragActive(true); }} onDragLeave={() => setDragActive(false)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); setDragActive(false); if (!compressingBanner) setBannerFile(event.dataTransfer.files.item(0)); }}>
             {bannerPreview ? (
               <div className="planned-banner-preview">
                 <Image alt={content["form2.upload.preview"]} fill sizes="(max-width: 760px) 100vw, 720px" src={bannerPreview} unoptimized />
-                <button className="image-remove-button planned-banner-remove" onClick={removeBanner} type="button">{content["form2.upload.remove"]}</button>
+                <button className="image-remove-button planned-banner-remove" disabled={compressingBanner} onClick={removeBanner} type="button">{content["form2.upload.remove"]}</button>
               </div>
             ) : (
-              <button className="upload-drop-trigger planned-banner-trigger" onClick={() => bannerInput.current?.click()} type="button">
+              <button className="upload-drop-trigger planned-banner-trigger" disabled={compressingBanner} onClick={() => bannerInput.current?.click()} type="button">
                 <ImagePlus aria-hidden="true" size={27} />
                 <span>{content["form2.upload.add"]}</span>
               </button>
             )}
-            <input accept="image/jpeg,image/png" aria-hidden="true" className="visually-hidden-file" id="banner" onChange={(event) => { setBannerFile(event.currentTarget.files?.item(0) ?? null); event.currentTarget.value = ""; }} ref={bannerInput} tabIndex={-1} type="file" />
+            <input accept="image/jpeg,image/png" aria-hidden="true" className="visually-hidden-file" disabled={compressingBanner} id="banner" onChange={(event) => { setBannerFile(event.currentTarget.files?.item(0) ?? null); event.currentTarget.value = ""; }} ref={bannerInput} tabIndex={-1} type="file" />
           </div>
           <p className="past-field-help" id="banner-help">{content["form2.help.banner"]}</p>
         </FormField>
@@ -714,7 +731,7 @@ export function PlannedActivityForm({
           </p>
           <div className="past-form-actions">
             <Link className="secondary-button" href={editId ? "/activities/mine" : "/"}>{content["btn.cancel"]}</Link>
-            <button className={`primary-button past-save-button${canSave ? " past-save-ready" : " past-save-disabled"}`} disabled={!canSave || saving || saved} type="submit">
+            <button className={`primary-button past-save-button${canSave ? " past-save-ready" : " past-save-disabled"}`} disabled={!canSave || saving || saved || compressingBanner} type="submit">
               <Save aria-hidden="true" size={16} />
               {content["btn.save"]}
             </button>

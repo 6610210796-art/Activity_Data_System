@@ -74,7 +74,9 @@ export async function GET(request: NextRequest) {
   const start = kind === "past" ? "a.start_date" : "a.expected_start";
   const end = kind === "past" ? "a.end_date" : "a.expected_end";
   const participants = kind === "past" ? "a.total_participants" : "a.expected_participants";
-  const image = kind === "past" ? "(SELECT pai.id FROM past_activity_images pai WHERE pai.past_id = a.id ORDER BY pai.sort_no, pai.id LIMIT 1)" : "NULL";
+  const image = kind === "past"
+    ? "(SELECT pai.id FROM past_activity_images pai WHERE pai.past_id = a.id ORDER BY pai.sort_no, pai.id LIMIT 1)"
+    : "CASE WHEN a.banner_path IS NOT NULL THEN a.id ELSE NULL END";
   const plannedId = kind === "past" ? "a.planned_id" : "NULL";
   const dateStatus = kind === "planned" ? "a.date_status" : "NULL";
   const resultRecorded = kind === "past" ? "1" : "CASE WHEN a.expected_end < CURDATE() AND NOT EXISTS (SELECT 1 FROM past_activities pa WHERE pa.planned_id = a.id AND pa.deleted_at IS NULL) THEN 0 ELSE 1 END";
@@ -84,8 +86,10 @@ export async function GET(request: NextRequest) {
     dateStatus + " AS date_status, " + image + " AS image_id, " + plannedId + " AS planned_id, " +
     resultRecorded + " AS result_recorded, a.deleted_at AS archived_at FROM " + table +
     " a INNER JOIN departments d ON d.code = a.main_department LEFT JOIN activity_types at ON at.id = a.activity_type_id WHERE " +
-    where + " ORDER BY a.deleted_at DESC, a.id DESC LIMIT ? OFFSET ?",
-    [...values, pageSize, offset],
+    where + " ORDER BY a.deleted_at DESC, a.id DESC LIMIT " +
+      Math.max(1, Math.trunc(pageSize)) + " OFFSET " +
+      Math.max(0, Math.trunc(offset)),
+    values,
   );
   const countArchived = async (source: string) => {
     const sql = "SELECT COUNT(*) AS total FROM " + source + " a WHERE " + where;

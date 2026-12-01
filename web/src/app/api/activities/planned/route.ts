@@ -9,12 +9,16 @@ import type {
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
-import { deleteUpload, writeUpload } from "@/lib/upload-storage";
+import {
+  MAX_ACTIVITY_IMAGE_FILE_BYTES,
+  MAX_ACTIVITY_IMAGE_REQUEST_BYTES,
+} from "@/lib/image-upload-policy";
+import { logSafeServerError } from "@/lib/safe-error-log";
 
 export const runtime = "nodejs";
 
-const MAX_BANNER_SIZE = 5 * 1024 * 1024;
-const MAX_REQUEST_SIZE = MAX_BANNER_SIZE + 256 * 1024;
+const MAX_BANNER_SIZE = MAX_ACTIVITY_IMAGE_FILE_BYTES;
+const MAX_REQUEST_SIZE = MAX_ACTIVITY_IMAGE_REQUEST_BYTES;
 
 interface CodeRow extends RowDataPacket {
   code: string;
@@ -147,37 +151,33 @@ function parseForm(formData: FormData):
 async function validateBanner(formData: FormData) {
   const entry = formData.get("banner");
   if (entry === null || typeof entry === "string") {
-    return { errorKey: null, buffer: null as Buffer | null, filePath: null as string | null };
+    return {
+      errorKey: null,
+      buffer: null as Buffer | null,
+      filePath: null as string | null,
+      mimeType: null as "image/jpeg" | "image/png" | null,
+    };
   }
   if (entry.size === 0) {
-    return { errorKey: "err.image.content", buffer: null, filePath: null };
+    return { errorKey: "err.image.content", buffer: null, filePath: null, mimeType: null };
   }
   if (entry.size > MAX_BANNER_SIZE) {
-    return { errorKey: "err.image.size", buffer: null, filePath: null };
+    return { errorKey: "err.image.size", buffer: null, filePath: null, mimeType: null };
   }
   const buffer = Buffer.from(await entry.arrayBuffer());
   const detectedType = await fileTypeFromBuffer(buffer);
   if (!detectedType) {
-    return { errorKey: "err.image.content", buffer: null, filePath: null };
+    return { errorKey: "err.image.content", buffer: null, filePath: null, mimeType: null };
   }
   if (detectedType.mime !== "image/jpeg" && detectedType.mime !== "image/png") {
-    return { errorKey: "err.image.type", buffer: null, filePath: null };
+    return { errorKey: "err.image.type", buffer: null, filePath: null, mimeType: null };
   }
-  const extension = detectedType.mime === "image/jpeg" ? "jpg" : "png";
   return {
     errorKey: null,
     buffer,
-    filePath: `storage/uploads/${randomUUID()}.${extension}`,
+    filePath: `db:${randomUUID()}`,
+    mimeType: detectedType.mime,
   };
-}
-
-async function cleanupFile(filePath: string | null) {
-  if (!filePath) return;
-  try {
-    await deleteUpload(filePath);
-  } catch (error) {
-    console.error("Could not remove planned activity banner", error);
-  }
 }
 
 export async function POST(request: NextRequest) {
@@ -191,10 +191,11 @@ export async function POST(request: NextRequest) {
 
   let connection: PoolConnection | undefined;
   let transactionStarted = false;
-  let writtenFilePath: string | null = null;
+  let step = "parse-form-data";
 
   try {
     const formData = await request.formData();
+    step = "validate-form";
     const parsed = parseForm(formData);
     if ("errorKey" in parsed) return errorResponse(parsed.errorKey, parsed.field);
     const form = parsed.form;
@@ -210,6 +211,7 @@ export async function POST(request: NextRequest) {
       return errorResponse("err.required", "fiscal_year");
     }
 
+    step = "validate-references";
     const db = getDb();
     const [[departmentRows], [quarterRows], [activityTypeRows], [participantTypeRows]] =
       await Promise.all([
@@ -239,27 +241,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    step = "validate-banner";
     const bannerResult = await validateBanner(formData);
     if (bannerResult.errorKey) {
-      return errorResponse(bannerResult.errorKey, "banner");
-    }
-
-    if (bannerResult.filePath && bannerResult.buffer) {
-      writtenFilePath = bannerResult.filePath;
-      await writeUpload(bannerResult.filePath, bannerResult.buffer);
+      return errorResponse(
+        bannerResult.errorKey,
+        "banner",
+        bannerResult.errorKey === "err.image.size" ? 413 : 400,
+      );
     }
 
     connection = await db.getConnection();
+    step = "begin-transaction";
     await connection.beginTransaction();
     transactionStarted = true;
 
+    step = "insert-planned-activity";
     const [insertResult] = await connection.execute<ResultSetHeader>(
       `INSERT INTO planned_activities (
          fiscal_year, quarter_no, title, main_department,
          activity_type_id, participant_type_id, date_status,
          expected_start, expected_end, expected_participants,
-         banner_path, location, ref_link, created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         banner_path, banner_data, banner_mime, location, ref_link, created_by
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         form.fiscalYear,
         form.quarterNo,
@@ -272,6 +276,8 @@ export async function POST(request: NextRequest) {
         form.expectedEnd,
         form.expectedParticipants,
         bannerResult.filePath,
+        bannerResult.buffer,
+        bannerResult.mimeType,
         form.location,
         form.refLink,
         user.id,
@@ -279,6 +285,7 @@ export async function POST(request: NextRequest) {
     );
 
     if (form.coOrganizers.length > 0) {
+      step = "insert-planned-co-organizers";
       const plannedId = insertResult.insertId;
       const values = form.coOrganizers.flatMap((departmentCode) => [plannedId, departmentCode]);
       const placeholders = form.coOrganizers.map(() => "(?, ?)").join(", ");
@@ -288,6 +295,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    step = "commit";
     await connection.commit();
     transactionStarted = false;
     return NextResponse.json({ ok: true }, { status: 201 });
@@ -296,11 +304,10 @@ export async function POST(request: NextRequest) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Could not roll back planned activity transaction", rollbackError);
+        logSafeServerError("Could not roll back planned activity transaction", rollbackError, "rollback");
       }
     }
-    await cleanupFile(writtenFilePath);
-    console.error("Could not save planned activity", error);
+    logSafeServerError("Could not save planned activity", error, step);
     return errorResponse("err.save", undefined, 500);
   } finally {
     connection?.release();

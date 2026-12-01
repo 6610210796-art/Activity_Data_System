@@ -29,7 +29,7 @@ function createPool(): Pool {
     database,
     charset: "utf8mb4",
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit: 3,
     queueLimit: 0,
     ...(useSsl
       ? { ssl: { minVersion: "TLSv1.2", rejectUnauthorized: true } }

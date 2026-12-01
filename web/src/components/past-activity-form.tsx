@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { ActivityCategorySelector } from "@/components/activity-category-selector";
 import { ActivityFormHeader } from "@/components/activity-form-header";
 import { ThaiDateField } from "@/components/thai-date-field";
+import { compressActivityImage } from "@/lib/image-compression";
 import {
   getInitialMainDepartment,
   updateMainDepartment,
@@ -21,6 +22,11 @@ import type {
   QuarterOption,
 } from "@/lib/past-activity-data";
 import type { ContentKey, SiteContent } from "@/lib/content";
+import {
+  MAX_ACTIVITY_IMAGE_COUNT,
+  MAX_ACTIVITY_IMAGE_FILE_BYTES,
+  MAX_ACTIVITY_IMAGE_TOTAL_BYTES,
+} from "@/lib/image-upload-policy";
 import {
   formatQuarterDateRangeMessage,
   formatQuarterDateError,
@@ -319,10 +325,12 @@ export function PastActivityForm({
   >({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [compressingImages, setCompressingImages] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
   const plannedRequest = useRef<AbortController | null>(null);
+  const imageCompressionInProgress = useRef(false);
 
   useEffect(() => {
     const urls = previewUrls.current;
@@ -455,12 +463,16 @@ export function PastActivityForm({
     setFieldErrors({});
   }
 
-  function addImages(fileList: FileList | null) {
-    if (!fileList?.length || images.length >= 5) {
+  async function addImages(fileList: FileList | null) {
+    if (
+      !fileList?.length ||
+      images.length >= MAX_ACTIVITY_IMAGE_COUNT ||
+      imageCompressionInProgress.current
+    ) {
       return;
     }
     const selected = Array.from(fileList);
-    if (images.length + selected.length > 5) {
+    if (images.length + selected.length > MAX_ACTIVITY_IMAGE_COUNT) {
       setFieldErrors((current) => ({
         ...current,
         images: content["err.image.max"],
@@ -477,8 +489,13 @@ export function PastActivityForm({
       }));
       return;
     }
-    const oversized = selected.find((file) => file.size > 5 * 1024 * 1024);
-    if (oversized) {
+    const currentBytes = images.reduce((total, image) => total + (image.file?.size ?? 0), 0);
+    const availableBytes = MAX_ACTIVITY_IMAGE_TOTAL_BYTES - currentBytes;
+    const targetBytes = Math.min(
+      MAX_ACTIVITY_IMAGE_FILE_BYTES,
+      Math.floor(availableBytes / selected.length),
+    );
+    if (targetBytes < 1) {
       setFieldErrors((current) => ({
         ...current,
         images: content["err.image.size"],
@@ -486,17 +503,39 @@ export function PastActivityForm({
       return;
     }
 
-    const nextImages = selected.map((file) => {
-      const previewUrl = URL.createObjectURL(file);
-      previewUrls.current.add(previewUrl);
-      return { file, previewUrl };
-    });
-    setImages((current) => [...current, ...nextImages]);
-    setFieldErrors((current) => {
-      const next = { ...current };
-      delete next.images;
-      return next;
-    });
+    imageCompressionInProgress.current = true;
+    setCompressingImages(true);
+    try {
+      const compressedFiles: File[] = [];
+      for (const file of selected) {
+        compressedFiles.push(await compressActivityImage(file, targetBytes));
+      }
+      const compressedBytes = compressedFiles.reduce((total, file) => total + file.size, 0);
+      if (currentBytes + compressedBytes > MAX_ACTIVITY_IMAGE_TOTAL_BYTES) {
+        throw new RangeError("Compressed images exceed the request limit");
+      }
+      const nextImages = compressedFiles.map((file) => {
+        const previewUrl = URL.createObjectURL(file);
+        previewUrls.current.add(previewUrl);
+        return { file, previewUrl };
+      });
+      setImages((current) => [...current, ...nextImages]);
+      setFieldErrors((current) => {
+        const next = { ...current };
+        delete next.images;
+        return next;
+      });
+    } catch (error) {
+      setFieldErrors((current) => ({
+        ...current,
+        images: error instanceof RangeError
+          ? content["err.image.size"]
+          : content["err.image.content"],
+      }));
+    } finally {
+      imageCompressionInProgress.current = false;
+      setCompressingImages(false);
+    }
   }
 
   function removeImage(previewUrl: string) {
@@ -605,7 +644,7 @@ export function PastActivityForm({
 
     if (images.length === 0) {
       errors.images = content["err.image.required"];
-    } else if (images.length > 5) {
+    } else if (images.length > MAX_ACTIVITY_IMAGE_COUNT) {
       errors.images = content["err.image.max"];
     } else if (
       images.some(
@@ -617,7 +656,8 @@ export function PastActivityForm({
     ) {
       errors.images = content["err.image.type"];
     } else if (
-      images.some(({ file }) => file !== undefined && file.size > 5 * 1024 * 1024)
+      images.some(({ file }) => file !== undefined && file.size > MAX_ACTIVITY_IMAGE_FILE_BYTES) ||
+      images.reduce((total, image) => total + (image.file?.size ?? 0), 0) > MAX_ACTIVITY_IMAGE_TOTAL_BYTES
     ) {
       errors.images = content["err.image.size"];
     }
@@ -630,6 +670,7 @@ export function PastActivityForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (compressingImages || saving) return;
     setSubmitError("");
     const errors = validate();
     setFieldErrors(withoutDateErrors(errors));
@@ -1315,10 +1356,10 @@ export function PastActivityForm({
           required
         >
           <div
-            className={`past-upload-dropzone${dragActive ? " past-upload-drag-active" : ""}${images.length >= 5 ? " past-upload-at-limit" : ""}`}
+            className={`past-upload-dropzone${dragActive ? " past-upload-drag-active" : ""}${images.length >= MAX_ACTIVITY_IMAGE_COUNT ? " past-upload-at-limit" : ""}`}
             onDragEnter={(event) => {
               event.preventDefault();
-              if (images.length < 5) {
+              if (images.length < MAX_ACTIVITY_IMAGE_COUNT && !compressingImages) {
                 setDragActive(true);
               }
             }}
@@ -1337,7 +1378,7 @@ export function PastActivityForm({
                   : "images-help"
               }
               className="upload-drop-trigger"
-              disabled={images.length >= 5}
+              disabled={images.length >= MAX_ACTIVITY_IMAGE_COUNT || compressingImages}
               onClick={() => imageInput.current?.click()}
               type="button"
             >
@@ -1354,7 +1395,7 @@ export function PastActivityForm({
               accept="image/jpeg,image/png"
               aria-hidden="true"
               className="visually-hidden-file"
-              disabled={images.length >= 5}
+              disabled={images.length >= MAX_ACTIVITY_IMAGE_COUNT || compressingImages}
               id="images"
               multiple
               onChange={(event) => {
@@ -1389,6 +1430,7 @@ export function PastActivityForm({
                     <button
                       aria-label={`${content["form1.upload.remove"]}: ${imageName}`}
                       className="image-remove-button"
+                      disabled={compressingImages}
                       onClick={() => removeImage(previewUrl)}
                       type="button"
                     >
@@ -1460,7 +1502,7 @@ export function PastActivityForm({
             </Link>
             <button
               className={`primary-button past-save-button${canSave ? " past-save-ready" : " past-save-disabled"}`}
-              disabled={!canSave || saving || saved}
+              disabled={!canSave || saving || saved || compressingImages}
               type="submit"
             >
               <Save aria-hidden="true" size={16} />

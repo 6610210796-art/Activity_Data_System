@@ -139,8 +139,7 @@ export async function GET(request: NextRequest) {
   const currentPage = Math.min(page, totalPages);
   const offset = (currentPage - 1) * pageSize;
 
-  // TiDB/MySQL 8 reject LIMIT ? OFFSET ? with prepared parameters from mysql2.
-  // Both values are computed integers (never user input), so inline them.
+  // Use computed integers in the pagination clause for TiDB/MySQL compatibility.
   const safeLimit = Math.max(1, Math.trunc(pageSize));
   const safeOffset = Math.max(0, Math.trunc(offset));
 
@@ -162,7 +161,9 @@ export async function GET(request: NextRequest) {
     SELECT a.id, a.fiscal_year, a.quarter_no, a.title, a.main_department,
       d.name_th AS department_name, d.is_active AS department_active, a.activity_type_id,
       at.name_th AS activity_type_name, at.is_active AS activity_type_active, a.expected_start, a.expected_end,
-      a.expected_participants, a.date_status, NULL AS image_id, NULL AS planned_id,
+      a.expected_participants, a.date_status,
+      CASE WHEN a.banner_path IS NOT NULL THEN a.id ELSE NULL END AS image_id,
+      NULL AS planned_id,
       CASE WHEN a.expected_end < CURDATE() AND NOT EXISTS (
         SELECT 1 FROM past_activities AS pa
         WHERE pa.planned_id = a.id AND pa.deleted_at IS NULL

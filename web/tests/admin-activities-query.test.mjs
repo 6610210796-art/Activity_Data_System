@@ -28,6 +28,21 @@ test("combines past and planned tables and counts before pagination", () => {
   assert.equal(ADMIN_ACTIVITIES_PAGE_SIZE, 20);
 });
 
+test("activity lists select image identifiers without loading BLOB data", () => {
+  const filters = parseAdminActivitiesFilters({}, options);
+  const { unionSql } = buildAdminActivitiesQueries(filters);
+
+  assert.match(
+    unionSql,
+    /SELECT pai\.id FROM past_activity_images pai[\s\S]*?AS image_id/,
+  );
+  assert.match(
+    unionSql,
+    /CASE WHEN a\.banner_path IS NOT NULL THEN a\.id ELSE NULL END AS image_id/,
+  );
+  assert.doesNotMatch(unionSql, /image_data|banner_data|file_data/);
+});
+
 test("pagination and export limits are safe literals while filters stay parameterized", () => {
   const filters = {
     ...parseAdminActivitiesFilters(new URLSearchParams({ fy: "2569" }), options),

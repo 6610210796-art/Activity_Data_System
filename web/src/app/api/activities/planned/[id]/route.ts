@@ -10,7 +10,11 @@ import { getDb } from "@/lib/db";
 import { validateActivityDates } from "@/lib/activity-date-validation";
 import { changeActivityArchiveState } from "@/lib/activity-archive";
 import { isOptionSelectable } from "@/lib/option-queries";
-import { deleteUpload, writeUpload } from "@/lib/upload-storage";
+import {
+  MAX_ACTIVITY_IMAGE_FILE_BYTES,
+  MAX_ACTIVITY_IMAGE_REQUEST_BYTES,
+} from "@/lib/image-upload-policy";
+import { logSafeServerError } from "@/lib/safe-error-log";
 
 export const runtime = "nodejs";
 
@@ -39,8 +43,8 @@ interface ExistingBannerRow extends RowDataPacket {
   banner_path: string | null;
 }
 
-const MAX_BANNER_SIZE = 5 * 1024 * 1024;
-const MAX_REQUEST_SIZE = MAX_BANNER_SIZE + 256 * 1024;
+const MAX_BANNER_SIZE = MAX_ACTIVITY_IMAGE_FILE_BYTES;
+const MAX_REQUEST_SIZE = MAX_ACTIVITY_IMAGE_REQUEST_BYTES;
 
 function dateValue(value: Date | string): string {
   if (typeof value === "string") return value.slice(0, 10);
@@ -147,39 +151,33 @@ function stringArray(value: string): string[] | null {
 async function validateBanner(formData: FormData) {
   const entry = formData.get("banner");
   if (entry === null || typeof entry === "string") {
-    return { errorKey: null, buffer: null as Buffer | null, filePath: null as string | null };
+    return {
+      errorKey: null,
+      buffer: null as Buffer | null,
+      filePath: null as string | null,
+      mimeType: null as "image/jpeg" | "image/png" | null,
+    };
   }
-  if (entry.size === 0) return { errorKey: "err.image.content", buffer: null, filePath: null };
-  if (entry.size > MAX_BANNER_SIZE) return { errorKey: "err.image.size", buffer: null, filePath: null };
+  if (entry.size === 0) {
+    return { errorKey: "err.image.content", buffer: null, filePath: null, mimeType: null };
+  }
+  if (entry.size > MAX_BANNER_SIZE) {
+    return { errorKey: "err.image.size", buffer: null, filePath: null, mimeType: null };
+  }
   const buffer = Buffer.from(await entry.arrayBuffer());
   const detected = await fileTypeFromBuffer(buffer);
-  if (!detected) return { errorKey: "err.image.content", buffer: null, filePath: null };
+  if (!detected) {
+    return { errorKey: "err.image.content", buffer: null, filePath: null, mimeType: null };
+  }
   if (detected.mime !== "image/jpeg" && detected.mime !== "image/png") {
-    return { errorKey: "err.image.type", buffer: null, filePath: null };
+    return { errorKey: "err.image.type", buffer: null, filePath: null, mimeType: null };
   }
   return {
     errorKey: null,
     buffer,
-    filePath: `storage/uploads/${randomUUID()}.${detected.mime === "image/jpeg" ? "jpg" : "png"}`,
+    filePath: `db:${randomUUID()}`,
+    mimeType: detected.mime,
   };
-}
-
-async function cleanupBanner(filePath: string | null) {
-  if (!filePath) return;
-  try {
-    await deleteUpload(filePath);
-  } catch (error) {
-    console.error("Could not remove a newly uploaded planned activity banner", error);
-  }
-}
-
-async function removeBannerFile(filePath: string | null) {
-  if (!filePath) return;
-  try {
-    await deleteUpload(filePath);
-  } catch (error) {
-    console.error("Could not remove a replaced planned activity banner", error);
-  }
 }
 
 export async function PATCH(
@@ -197,10 +195,10 @@ export async function PATCH(
 
   let connection: PoolConnection | undefined;
   let transactionStarted = false;
-  let uploadedPath: string | null = null;
-  let replacedPath: string | null = null;
+  let step = "parse-form-data";
   try {
     const formData = await request.formData();
+    step = "validate-form";
     const fiscalYear = integer(getString(formData, "fiscal_year"));
     const quarterNo = integer(getString(formData, "quarter_no"));
     const title = getString(formData, "title");
@@ -300,11 +298,16 @@ export async function PATCH(
       }
     }
 
+    step = "validate-banner";
     const bannerResult = await validateBanner(formData);
     if (bannerResult.errorKey) {
-      return NextResponse.json({ errorKey: bannerResult.errorKey, field: "banner" }, { status: 400 });
+      return NextResponse.json(
+        { errorKey: bannerResult.errorKey, field: "banner" },
+        { status: bannerResult.errorKey === "err.image.size" ? 413 : 400 },
+      );
     }
     connection = await db.getConnection();
+    step = "begin-transaction";
     await connection.beginTransaction();
     transactionStarted = true;
     const [existingRows] = await connection.execute<ExistingBannerRow[]>(
@@ -320,23 +323,27 @@ export async function PATCH(
 
     const oldBannerPath = existingRows[0].banner_path;
     const bannerPath = bannerResult.filePath ?? (removeBanner ? null : oldBannerPath);
-    if (bannerResult.filePath && bannerResult.buffer) {
-      uploadedPath = bannerResult.filePath;
-      await writeUpload(bannerResult.filePath, bannerResult.buffer);
-    }
+    const bannerChanged = Boolean(bannerResult.filePath || removeBanner);
 
+    step = "update-planned-activity";
     await connection.execute(
       `UPDATE planned_activities SET fiscal_year = ?, quarter_no = ?, title = ?,
         main_department = ?, activity_type_id = ?, participant_type_id = ?,
         date_status = ?, expected_start = ?, expected_end = ?,
-        expected_participants = ?, banner_path = ?, location = ?, ref_link = ?
+        expected_participants = ?, banner_path = ?,
+        banner_data = CASE WHEN ? = 1 THEN ? ELSE banner_data END,
+        banner_mime = CASE WHEN ? = 1 THEN ? ELSE banner_mime END,
+        location = ?, ref_link = ?
        WHERE id = ? AND deleted_at IS NULL${ownershipClause}`,
       [
         fiscalYear, quarterNo, title, mainDepartment, activityTypeId, participantTypeId,
         dateStatus, expectedStart, expectedEnd, expectedParticipants, bannerPath,
+        bannerChanged ? 1 : 0, bannerResult.buffer,
+        bannerChanged ? 1 : 0, bannerResult.mimeType,
         location, refLink, ...ownershipValues,
       ],
     );
+    step = "replace-planned-co-organizers";
     await connection.execute("DELETE FROM planned_co_organizers WHERE planned_id = ?", [id]);
     if (coOrganizers.length) {
       const placeholders = coOrganizers.map(() => "(?, ?)").join(", ");
@@ -346,23 +353,19 @@ export async function PATCH(
       );
     }
 
+    step = "commit";
     await connection.commit();
     transactionStarted = false;
-    if (oldBannerPath !== bannerPath) {
-      replacedPath = oldBannerPath;
-      await removeBannerFile(replacedPath);
-    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (connection && transactionStarted) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("Could not roll back planned activity edit", rollbackError);
+        logSafeServerError("Could not roll back planned activity edit", rollbackError, "rollback");
       }
     }
-    await cleanupBanner(uploadedPath);
-    console.error("Could not update planned activity", error);
+    logSafeServerError("Could not update planned activity", error, step);
     return NextResponse.json({ errorKey: "err.save" }, { status: 500 });
   } finally {
     connection?.release();

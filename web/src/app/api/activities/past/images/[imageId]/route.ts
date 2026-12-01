@@ -2,14 +2,19 @@ import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2";
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { readUpload } from "@/lib/upload-storage";
+import { ACTIVITY_IMAGE_PLACEHOLDER } from "@/lib/activity-image-placeholder";
+import { logSafeServerError } from "@/lib/safe-error-log";
 
 export const runtime = "nodejs";
 
 interface ActivityImageRow extends RowDataPacket {
   file_path: string;
+  image_data: Buffer | null;
+  mime_type: string | null;
   created_by: string;
 }
+
+const IMAGE_CACHE_CONTROL = "private, no-store";
 
 export async function GET(
   request: Request,
@@ -26,15 +31,21 @@ export async function GET(
   }
 
   const archiveScope = new URL(request.url).searchParams.get("scope") === "archive";
-  const [rows] = await getDb().execute<ActivityImageRow[]>(
-    `SELECT pai.file_path, pa.created_by
+  let rows: ActivityImageRow[];
+  try {
+    [rows] = await getDb().execute<ActivityImageRow[]>(
+      `SELECT pai.file_path, pai.image_data, pai.mime_type, pa.created_by
      FROM past_activity_images AS pai
      INNER JOIN past_activities AS pa ON pa.id = pai.past_id
      WHERE pai.id = ? AND ((? = 1 AND pa.deleted_at IS NOT NULL AND pa.purged_at IS NULL)
        OR (? = 0 AND pa.deleted_at IS NULL AND pa.purged_at IS NULL))
      LIMIT 1`,
-    [imageId, archiveScope ? 1 : 0, archiveScope ? 1 : 0],
-  );
+      [imageId, archiveScope ? 1 : 0, archiveScope ? 1 : 0],
+    );
+  } catch (error) {
+    logSafeServerError("Past activity image read failed", error, "select-image");
+    return new NextResponse(null, { status: 500 });
+  }
   const image = rows[0];
   if (
     !image ||
@@ -43,32 +54,26 @@ export async function GET(
     return new NextResponse(null, { status: 404 });
   }
 
-  const pathMatch = /^storage\/uploads\/[a-f0-9-]{36}\.(jpg|png)$/.exec(
-    image.file_path,
-  );
-  if (!pathMatch) {
-    console.error("Invalid past activity image path in database", image.file_path);
-    return new NextResponse(null, { status: 404 });
-  }
-
-  try {
-    const bytes = await readUpload(image.file_path);
-    if (!bytes) {
-      console.error("Could not find past activity image", image.file_path);
-      return new NextResponse(null, { status: 404 });
-    }
-    const mimeType = pathMatch[1] === "jpg" ? "image/jpeg" : "image/png";
-    const fileName = image.file_path.slice(image.file_path.lastIndexOf("/") + 1);
-    return new NextResponse(new Uint8Array(bytes), {
+  const mimeType = image.mime_type;
+  if (
+    !image.image_data ||
+    (mimeType !== "image/jpeg" && mimeType !== "image/png")
+  ) {
+    return new NextResponse(ACTIVITY_IMAGE_PLACEHOLDER, {
       headers: {
-        "Cache-Control": "private, no-store",
-        "Content-Disposition": `inline; filename="${fileName}"`,
-        "Content-Type": mimeType,
+        "Cache-Control": IMAGE_CACHE_CONTROL,
+        "Content-Type": "image/svg+xml",
         "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch (error) {
-    console.error("Could not read past activity image", error);
-    return new NextResponse(null, { status: 404 });
   }
+
+  return new NextResponse(new Uint8Array(image.image_data), {
+    headers: {
+      "Cache-Control": IMAGE_CACHE_CONTROL,
+      "Content-Disposition": `inline; filename="${imageId}"`,
+      "Content-Type": mimeType,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

@@ -125,7 +125,13 @@ export async function getContentHistory(filters: ContentHistoryFilters): Promise
     values.push(pattern, pattern, pattern, pattern);
   }
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const from = (filters.page - 1) * 20;
+  const requestedPage =
+    Number.isSafeInteger(filters.page) && filters.page > 0 ? filters.page : 1;
+  const requestedOffset = (requestedPage - 1) * 20;
+  const safeLimit = Math.max(1, Math.trunc(20));
+  const safeOffset = Number.isSafeInteger(requestedOffset)
+    ? Math.max(0, Math.trunc(requestedOffset))
+    : Number.MAX_SAFE_INTEGER;
   const [countRows] = await db.execute<CountRow[]>(
     `SELECT COUNT(*) AS total FROM content_history h JOIN site_content sc ON sc.id = h.content_id ${where}`,
     values,
@@ -138,8 +144,8 @@ export async function getContentHistory(filters: ContentHistoryFilters): Promise
        JOIN site_content sc ON sc.id = h.content_id
        LEFT JOIN profiles p ON p.id = h.changed_by
        ${where}
-      ORDER BY h.changed_at DESC, h.id DESC LIMIT ? OFFSET ?`,
-    [...values, 20, from],
+      ORDER BY h.changed_at DESC, h.id DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+    values,
   );
   const [editors] = await db.execute<EditorRow[]>(
     `SELECT DISTINCT p.id, p.full_name
@@ -186,6 +192,43 @@ interface LockedContentRow extends RowDataPacket {
   id: number;
   content_value: string;
   updated_at: Date | string;
+}
+
+interface SiteContentValueRow extends RowDataPacket {
+  content_value: string | null;
+}
+
+export async function updateSiteContentWithHistory(
+  connection: PoolConnection,
+  contentId: number,
+  newValue: string,
+  updatedBy: string | null,
+): Promise<{ changed: boolean; oldValue: string | null }> {
+  const [rows] = await connection.execute<SiteContentValueRow[]>(
+    "SELECT content_value FROM site_content WHERE id = ? FOR UPDATE",
+    [contentId],
+  );
+  const row = rows[0];
+  if (!row) {
+    throw new Error("Cannot update missing site content.");
+  }
+
+  const oldValue = row.content_value;
+  const changed = oldValue !== newValue;
+  await connection.execute(
+    "UPDATE site_content SET content_value = ?, updated_by = ? WHERE id = ?",
+    [newValue, updatedBy, contentId],
+  );
+  if (changed) {
+    await connection.execute(
+      `INSERT INTO content_history
+         (content_id, old_value, new_value, changed_by)
+       VALUES (?, ?, ?, ?)`,
+      [contentId, oldValue, newValue, updatedBy],
+    );
+  }
+
+  return { changed, oldValue };
 }
 
 async function writeContentAudit(connection: PoolConnection, actorId: string, keys: string[], ipAddress: string | null) {
@@ -250,11 +293,13 @@ export async function saveContentChanges(
       }
 
       if (row.content_value !== change.value) {
-        await connection.execute(
-          "UPDATE site_content SET content_value = ?, updated_by = ? WHERE id = ?",
-          [change.value, actorId, row.id],
+        const updateResult = await updateSiteContentWithHistory(
+          connection,
+          row.id,
+          change.value,
+          actorId,
         );
-        changedKeys.push(change.key);
+        if (updateResult.changed) changedKeys.push(change.key);
       }
     }
     if (changedKeys.length) await writeContentAudit(connection, actorId, changedKeys, ipAddress);
@@ -315,10 +360,21 @@ export async function restoreContentHistory(
       await connection.rollback();
       return { ok: true, changed: false, currentValue: history.content_value, targetValue: validation.value };
     }
-    await connection.execute(
-      "UPDATE site_content SET content_value = ?, updated_by = ? WHERE id = ?",
-      [validation.value, actorId, history.content_id],
+    const updateResult = await updateSiteContentWithHistory(
+      connection,
+      history.content_id,
+      validation.value,
+      actorId,
     );
+    if (!updateResult.changed) {
+      await connection.rollback();
+      return {
+        ok: true,
+        changed: false,
+        currentValue: history.content_value,
+        targetValue: validation.value,
+      };
+    }
     await writeContentAudit(connection, actorId, [key], ipAddress);
     await connection.commit();
     return { ok: true, changed: true, currentValue: history.content_value, targetValue: validation.value };
