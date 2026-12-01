@@ -12,12 +12,17 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ resetToken?: string | string[]; registered?: string | string[] }>;
+  searchParams: Promise<{
+    resetToken?: string | string[];
+    registered?: string | string[];
+    passwordReset?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const resetToken = typeof params.resetToken === "string" ? params.resetToken : "";
   const registered = params.registered === "1";
-  if (!resetToken && await getCurrentUser()) {
+  const passwordReset = params.passwordReset === "1";
+  if (!resetToken && !passwordReset && await getCurrentUser()) {
     redirect("/");
   }
 
@@ -41,6 +46,7 @@ export default async function LoginPage({
     "login.forgot.back",
     "login.forgot.success",
     "login.forgot.unavailable",
+    "login.forgot.rate_limit",
     "login.submitting",
     "login.password.show",
     "login.password.hide",
@@ -62,8 +68,8 @@ export default async function LoginPage({
   return (
     <main className="login-page">
       <div className="login-wrap">
-        <div className="login-heading">
-          <div className="login-mark">
+        <div className="login-heading login-heading-login">
+          <div className="login-mark login-mark-login">
             <SiteLogo className="login-logo" fallbackAlt={content["app.logo.alt"]} />
           </div>
           <h1>{content["login.title"]}</h1>
@@ -88,10 +94,10 @@ export default async function LoginPage({
                 confirmPassword: content["password.reset.confirm"],
                 submit: content["password.reset.submit"],
                 cancel: content["password.reset.cancel"],
-                success: content["password.reset.success"],
                 invalid: content["password.reset.invalid"],
                 mismatch: content["password.reset.password_mismatch"],
                 policy: content["password.reset.password_policy"],
+                serverError: content["login.error.server"],
                 submitting: content["login.submitting"],
                 showPassword: content["login.password.show"],
                 hidePassword: content["login.password.hide"],
@@ -114,11 +120,17 @@ export default async function LoginPage({
                   forgotBack: content["login.forgot.back"],
                   forgotSuccess: content["login.forgot.success"],
                   forgotUnavailable: content["login.forgot.unavailable"],
+                  forgotRateLimit: content["login.forgot.rate_limit"],
                   submitting: content["login.submitting"],
                   showPassword: content["login.password.show"],
                   hidePassword: content["login.password.hide"],
                 }}
               />
+              {passwordReset ? (
+                <p className="login-register-success rounded-xl bg-green-50 px-4 py-3 text-base text-green-800" role="status">
+                  {content["password.reset.success"]}
+                </p>
+              ) : null}
               <p className="login-notice">{content["login.notice"]}</p>
               {registered ? (
                 <p className="login-register-success rounded-xl bg-green-50 px-4 py-3 text-base text-green-800" role="status">

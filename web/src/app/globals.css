@@ -385,11 +385,22 @@ label {
   box-shadow: 0 5px 14px rgb(10 38 103 / 16%);
 }
 
+.login-mark-login {
+  height: 96px;
+  margin-bottom: 22px;
+  padding: 12px 18px;
+  overflow: hidden;
+}
+
 .login-logo {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+.login-heading-login {
+  margin-bottom: 30px;
 }
 
 .login-heading h1 {
@@ -435,6 +446,77 @@ label {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.forgot-password-form,
+.password-reset-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.forgot-password-title,
+.password-reset-title {
+  margin: 0;
+  color: var(--navy);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.password-reset-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.password-reset-heading p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.forgot-password-field {
+  display: block;
+}
+
+.forgot-password-field-label {
+  display: block;
+  margin-bottom: 8px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.forgot-password-submit,
+.password-reset-submit {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.forgot-password-back,
+.password-reset-back {
+  display: block;
+  width: 100%;
+  margin-top: -8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.forgot-password-back:hover,
+.password-reset-back:hover {
+  text-decoration: underline;
 }
 
 .login-password-group {
@@ -1010,6 +1092,256 @@ label {
 
 .past-input::placeholder {
   color: #9aa8b8;
+}
+
+.activity-category-selector {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.activity-category-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid #cbe4fa;
+  border-radius: 11px;
+  outline: 0;
+  background: #fff;
+  padding: 10px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.activity-category-trigger:hover:not(:disabled) {
+  border-color: var(--blue);
+}
+
+.activity-category-trigger:focus-visible {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgb(10 93 181 / 10%);
+}
+
+.activity-category-trigger[aria-invalid="true"] {
+  border-color: #c43c43;
+}
+
+.activity-category-trigger:disabled {
+  cursor: not-allowed;
+  background: #f1f5f9;
+  color: #52657a;
+}
+
+.activity-category-value,
+.activity-category-placeholder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-category-placeholder {
+  color: #9aa8b8;
+}
+
+.activity-category-chevron {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--blue);
+  transition: transform 150ms ease;
+}
+
+.activity-category-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+.activity-category-menu {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: min(18rem, calc(100vh - 2rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #d6e0eb;
+  border-radius: 12px;
+  background: #fff;
+  padding: 6px;
+  box-shadow: 0 12px 28px rgb(23 52 94 / 16%);
+}
+
+.activity-category-option {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 9px 10px;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.activity-category-option:hover,
+.activity-category-option:focus-visible {
+  outline: 0;
+  background: #f8fafc;
+}
+
+.activity-category-option-selected {
+  background: #edf6fe;
+}
+
+.activity-category-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.activity-category-option-copy {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+.activity-category-option-name {
+  display: block;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.activity-category-option-description {
+  display: block;
+  margin-top: 2px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.activity-category-option-check {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--blue);
+}
+
+.activity-category-info {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.activity-category-info-trigger {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #e8f1fb;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.activity-category-info-trigger:hover,
+.activity-category-info-trigger:focus-visible {
+  outline: 2px solid rgb(20 115 230 / 24%);
+  background: #dcecfb;
+}
+
+.activity-category-info-popover {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(22rem, calc(100vh - 32px));
+  overflow-y: auto;
+  border: 1px solid #d6e0eb;
+  border-radius: 14px;
+  background: #fff;
+  padding: 14px;
+  box-shadow: 0 12px 28px rgb(23 52 94 / 16%);
+}
+
+.activity-category-info-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.activity-category-info-heading > span {
+  display: block;
+  color: var(--navy);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.activity-category-info-close {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 4px 8px;
+  color: var(--blue);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.activity-category-info-close:hover,
+.activity-category-info-close:focus-visible {
+  outline: 0;
+  background: #edf6fe;
+}
+
+.activity-category-info-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-category-info-item {
+  border-bottom: 1px solid #e8f1fb;
+  padding-bottom: 8px;
+}
+
+.activity-category-info-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.activity-category-info-name {
+  display: block;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.activity-category-info-description {
+  display: block;
+  margin-top: 2px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .past-fiscal-year-input {
@@ -3337,6 +3669,13 @@ label {
 .all-filter-card select[name="quarter"],
 .all-filter-card select[name="activity_type"] {
   min-width: 175px;
+}
+
+.all-filter-card select[name="activity_type"] {
+  height: 46px;
+  min-height: 46px;
+  border-radius: 11px;
+  padding: 10px 12px;
 }
 
 .all-search-field {

@@ -6,7 +6,10 @@ import { ImagePlus, Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ActivityCategorySelector } from "@/components/activity-category-selector";
+import {
+  ActivityCategoryInfo,
+  ActivityCategorySelector,
+} from "@/components/activity-category-selector";
 import { ActivityFormHeader } from "@/components/activity-form-header";
 import { ThaiDateField } from "@/components/thai-date-field";
 import { compressActivityImage } from "@/lib/image-compression";
@@ -1140,6 +1143,14 @@ export function PastActivityForm({
             gridArea="activity-type"
             id="activity_type_id"
             label={content["form1.field.activity_type"]}
+            labelAddon={
+              <ActivityCategoryInfo
+                infoLabel={content["form1.activity_type.info"]}
+                options={activityTypes}
+                popoverCloseLabel={content["form1.activity_type.popover_close"]}
+                popoverTitle={content["form1.activity_type.popover_title"]}
+              />
+            }
             required
           >
             <ActivityCategorySelector
@@ -1149,7 +1160,6 @@ export function PastActivityForm({
                   : "activity-type-help"
               }
               id="activity_type_id"
-              infoLabel={content["form1.activity_type.info"]}
               invalid={Boolean(visibleFieldErrors.activity_type_id)}
               label={content["form1.field.activity_type"]}
               name="activity_type_id"
@@ -1158,8 +1168,6 @@ export function PastActivityForm({
               }}
               options={activityTypes}
               placeholder={content["form1.select.placeholder"]}
-              popoverCloseLabel={content["form1.activity_type.popover_close"]}
-              popoverTitle={content["form1.activity_type.popover_title"]}
               required
               value={values.activityTypeId}
             />

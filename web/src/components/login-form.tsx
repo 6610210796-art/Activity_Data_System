@@ -19,6 +19,7 @@ interface LoginFormProps {
     forgotBack: string;
     forgotSuccess: string;
     forgotUnavailable: string;
+    forgotRateLimit: string;
     submitting: string;
     showPassword: string;
     hidePassword: string;
@@ -51,8 +52,15 @@ export function LoginForm({ labels }: LoginFormProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: formData.get("email") }),
       });
+      const result = (await response.json()) as { error?: string };
       if (!response.ok) {
-        setError(labels.forgotUnavailable);
+        if (result.error === "rate_limit") {
+          setError(labels.forgotRateLimit);
+        } else if (result.error === "email_not_configured") {
+          setError(labels.forgotUnavailable);
+        } else {
+          setError(labels.serverError);
+        }
         return;
       }
       setNotice(labels.forgotSuccess);
@@ -95,10 +103,10 @@ export function LoginForm({ labels }: LoginFormProps) {
 
   if (isForgotPassword) {
     return (
-      <form className="space-y-5" onSubmit={requestReset}>
-        <h2 className="text-lg font-bold text-[#0B3D7A]">{labels.forgotTitle}</h2>
-        <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-slate-700">{labels.email}</span>
+      <form className="forgot-password-form" onSubmit={requestReset}>
+        <h2 className="forgot-password-title">{labels.forgotTitle}</h2>
+        <label className="forgot-password-field">
+          <span className="forgot-password-field-label">{labels.email}</span>
           <span className="input-wrap">
             <AtSign aria-hidden="true" size={18} />
             <input autoComplete="email" className="login-input" name="email" placeholder={labels.emailPlaceholder} required type="email" />
@@ -106,11 +114,11 @@ export function LoginForm({ labels }: LoginFormProps) {
         </label>
         {notice ? <p aria-live="polite" className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800" role="status">{notice}</p> : null}
         {error ? <p aria-live="polite" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{error}</p> : null}
-        <button className="primary-button flex w-full items-center justify-center gap-2" disabled={isSubmitting} type="submit">
+        <button className="primary-button forgot-password-submit" disabled={isSubmitting} type="submit">
           <Mail aria-hidden="true" size={17} />
           {isSubmitting ? labels.submitting : labels.forgotSubmit}
         </button>
-        <button className="mx-auto block text-sm font-medium text-blue-700 hover:underline" onClick={() => { setIsForgotPassword(false); setError(""); setNotice(""); }} type="button">
+        <button className="forgot-password-back" onClick={() => { setIsForgotPassword(false); setError(""); setNotice(""); }} type="button">
           {labels.forgotBack}
         </button>
       </form>

@@ -52,6 +52,7 @@ export const CONTENT_FALLBACKS = {
   "login.forgot.back": "ยกเลิก / กลับไปหน้าเข้าสู่ระบบ",
   "login.forgot.success": "หากอีเมลนี้มีบัญชีอยู่ ระบบจะส่งลิงก์รีเซ็ตรหัสผ่านให้ กรุณาตรวจสอบอีเมล",
   "login.forgot.unavailable": "ระบบกู้คืนรหัสผ่านยังไม่ได้ตั้งค่าการส่งอีเมล กรุณาติดต่อผู้ดูแลระบบ",
+  "login.forgot.rate_limit": "ส่งคำขอรีเซ็ตรหัสผ่านบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่",
   "login.submitting": "กำลังดำเนินการ...",
   "login.password.show": "แสดงรหัสผ่าน",
   "login.password.hide": "ซ่อนรหัสผ่าน",
